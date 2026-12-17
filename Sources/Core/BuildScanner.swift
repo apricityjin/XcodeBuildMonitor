@@ -13,20 +13,25 @@ actor BuildScanner {
 
     init(reportsSourceFiles: Bool = false) {
         self.reportsSourceFiles = reportsSourceFiles
+        #if !XBM_READ_ONLY
+        exitEvents = nil
+        #endif
     }
 
     #if !XBM_READ_ONLY
     private var history: BuildHistory?
+    private let exitEvents: BuildExitEvents?
 
     init(historyDirectory: URL) {
         reportsSourceFiles = true
         history = BuildHistory(directory: historyDirectory)
+        exitEvents = BuildExitEvents()
     }
 
     var historySnapshot: BuildHistorySnapshot { history?.snapshot ?? BuildHistorySnapshot() }
 
-    func deleteHistoryRecord(_ id: UUID) -> BuildHistorySnapshot {
-        history?.delete(id)
+    func deleteHistoryRecords(_ ids: Set<UUID>) -> BuildHistorySnapshot {
+        history?.delete(ids)
         return historySnapshot
     }
     #endif
@@ -46,7 +51,10 @@ actor BuildScanner {
     private func sample(jobs: [BuildProcess], competing: [BuildProcess] = []) -> [BuildSnapshot] {
         let now = Date()
         #if !XBM_READ_ONLY
-        let active = history?.observe(jobs, cursors: cursors, now: now) ?? Set(jobs.map(\.id))
+        let exits = exitEvents?.poll() ?? [:]
+        let active = history?.observe(jobs, cursors: cursors, now: now, exits: exits) ?? Set(jobs.map(\.id))
+        exitEvents?.retain(active)
+        for job in jobs { exitEvents?.watch(job.id) }
         #else
         let active = Set(jobs.map(\.id))
         #endif

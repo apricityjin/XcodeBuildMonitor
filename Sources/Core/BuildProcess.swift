@@ -108,11 +108,8 @@ enum ProcessTable {
 
     private static func build(pid: pid_t) -> BuildProcess? {
         guard let proc = currentProcess(pid: pid) else { return nil }
-        var path = [CChar](repeating: 0, count: 4096)
-        let count = proc_pidpath(pid, &path, UInt32(path.count))
-        guard count > 0 else { return nil }
-        let executable = String(decoding: path.prefix(Int(count)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        guard executable.hasSuffix("/Contents/Developer/usr/bin/xcodebuild")
+        guard let executable = executablePath(pid: pid),
+              executable.hasSuffix("/Contents/Developer/usr/bin/xcodebuild")
                 || executable == "/Library/Developer/CommandLineTools/usr/bin/xcodebuild"
                 || executable == "/usr/bin/xcodebuild" else { return nil }
         let id = ProcessIdentity(pid: pid, startSeconds: Int(proc.pbi_start_tvsec),
@@ -126,6 +123,13 @@ enum ProcessTable {
               live.pbi_start_tvusec == id.startMicroseconds else { return nil }
         return BuildProcess(id: id, parent: pid_t(proc.pbi_ppid), arguments: arguments, workingDirectory: directory)
         #endif
+    }
+
+    private static func executablePath(pid: pid_t) -> String? {
+        var path = [CChar](repeating: 0, count: 4096)
+        let count = proc_pidpath(pid, &path, UInt32(path.count))
+        guard count > 0 else { return nil }
+        return String(decoding: path.prefix(Int(count)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     private static func arguments(pid: pid_t) -> [String]? {
@@ -149,6 +153,12 @@ enum ProcessTable {
     }
 
     #if !XBM_READ_ONLY
+    static func isLive(_ id: ProcessIdentity) -> Bool {
+        guard let live = currentProcess(pid: id.pid), live.pbi_start_tvsec == id.startSeconds,
+              live.pbi_start_tvusec == id.startMicroseconds else { return false }
+        return executablePath(pid: id.pid) == id.executable
+    }
+
     private static func workingDirectory(pid: pid_t) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)

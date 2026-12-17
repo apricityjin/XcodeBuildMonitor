@@ -19,6 +19,7 @@ struct BuildHistoryRecord: Identifiable, Codable, Equatable, Sendable {
 
 struct BuildHistorySnapshot: Equatable, Sendable {
     var records: [BuildHistoryRecord] = []
+    var projectGroups: [String: String] = [:]
     var storageFailed = false
 }
 
@@ -106,6 +107,7 @@ struct BuildHistory {
     private struct Run {
         let process: BuildProcess
         var endedAt: Date?
+        var exit: BuildHistoryResult?
     }
 
     private let store: BuildHistoryStore
@@ -120,12 +122,13 @@ struct BuildHistory {
 
     /// Keep the matched cursor for one extra poll: the MCP writer can flush after xcodebuild exits.
     mutating func observe(_ jobs: [BuildProcess], cursors: [ProcessIdentity: LogCursor],
-                          now: Date) -> Set<ProcessIdentity> {
+                          now: Date, exits: [ProcessIdentity: BuildHistoryResult] = [:]) -> Set<ProcessIdentity> {
         let live = Set(jobs.map(\.id))
         for job in jobs {
             if runs[job.id] == nil { runs[job.id] = Run(process: job) }
             else { runs[job.id]?.endedAt = nil }
         }
+        for (id, result) in exits { runs[id]?.exit = result }
         var finished = false
         for (id, run) in runs where !live.contains(id) {
             guard let end = run.endedAt else {
@@ -135,7 +138,7 @@ struct BuildHistory {
             guard now.timeIntervalSince(end) >= 1 else { continue }
             var cursor = cursors[id]
             do { try cursor?.poll(final: true) } catch { cursor = nil }
-            pending.append(Self.record(for: run.process, endedAt: end, diagnostics: cursor?.diagnostics))
+            pending.append(Self.record(for: run.process, endedAt: end, diagnostics: cursor?.diagnostics, exit: run.exit))
             runs[id] = nil
             finished = true
         }
@@ -143,33 +146,46 @@ struct BuildHistory {
         return Set(runs.keys)
     }
 
-    mutating func delete(_ id: UUID) {
-        guard snapshot.records.contains(where: { $0.id == id && $0.result == .failed }) else { return }
-        synchronize(deleting: id)
+    mutating func delete(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        synchronize(deleting: ids)
     }
 
-    private mutating func synchronize(deleting id: UUID? = nil) {
+    private mutating func synchronize(deleting ids: Set<UUID> = []) {
         loaded = true
+        let finishedKeys = Set(pending.map(\.projectKey))
         do {
-            snapshot = BuildHistorySnapshot(records: try store.update(adding: pending, deleting: id))
+            snapshot.records = try store.update(adding: pending, deleting: ids)
+            snapshot.storageFailed = false
             pending.removeAll()
         } catch {
-            // An overlapping save by another copy of the app can be retried on the next poll.
-            if id == nil, (error as? POSIXError)?.code == .EAGAIN { loaded = false }
+            // Retry a background save on the next poll, but do not defer a failed user deletion.
+            if ids.isEmpty, (error as? POSIXError)?.code == .EAGAIN { loaded = false }
             // Keep the last good view and retry unsaved records on the next change.
             var known = Set(snapshot.records.map(\.id))
             snapshot.records += pending.filter { known.insert($0.id).inserted }
             snapshot.records.sort { $0.startedAt > $1.startedAt }
             snapshot.storageFailed = true
         }
+        // Resolve on the scanner actor, once per project path or when a new build
+        // uses that path. A mount/reused checkout can have changed since startup.
+        let currentKeys = Set(snapshot.records.map(\.projectKey))
+        snapshot.projectGroups = snapshot.projectGroups.filter { currentKeys.contains($0.key) }
+        for key in currentKeys where snapshot.projectGroups[key] == nil || finishedKeys.contains(key) {
+            snapshot.projectGroups[key] = HistoryProjectGroup.key(for: key)
+        }
     }
 
-    private static func record(for job: BuildProcess, endedAt: Date, diagnostics: BuildDiagnostics?) -> BuildHistoryRecord {
+    private static func record(for job: BuildProcess, endedAt: Date,
+                               diagnostics: BuildDiagnostics?, exit: BuildHistoryResult?) -> BuildHistoryRecord {
         let identity = job.id
         let material = "\(identity.pid):\(identity.startSeconds):\(identity.startMicroseconds):\(identity.executable)"
         // Stable across observers and transient process-table misses, distinct across PID reuse.
         let id = SHA256.hash(data: Data(material.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
-        let result = diagnostics?.result(for: job.action) ?? .unknown
+        let observedMarker = diagnostics?.result(for: job.action) ?? .unknown
+        // A caught interruption can leave a normal nonzero exit; retain the explicit
+        // MCP cancellation in that case. Otherwise a verified wait status wins.
+        let result = exit == .failed && observedMarker == .stopped ? .stopped : exit ?? observedMarker
         let project = job.project.flatMap { HistoryPrivacy.safe($0) ? $0 : nil }
         let directory = job.workingDirectory.flatMap { HistoryPrivacy.safe($0) ? $0 : nil }
         let scheme = HistoryPrivacy.safe(job.title) ? job.title : "xcodebuild"

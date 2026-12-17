@@ -80,11 +80,9 @@ final class BuildHistoryTests: XCTestCase {
         XCTAssertEqual(restarted.snapshot.records, rows)
         let good = try XCTUnwrap(rows.first { $0.result == .succeeded })
         let bad = try XCTUnwrap(rows.first { $0.result == .failed })
-        restarted.delete(good.id)
-        XCTAssertEqual(restarted.snapshot.records, rows)
-        restarted.delete(bad.id)
+        restarted.delete([bad.id])
         XCTAssertEqual(restarted.snapshot.records, [good])
-        XCTAssertEqual(try BuildHistoryStore(directory: folder).update(adding: [], deleting: nil), [good])
+        XCTAssertEqual(try BuildHistoryStore(directory: folder).update(adding: []), [good])
     }
 
     func testMissingLogTransientMissAndReusedPIDAreNotSuccess() throws {
@@ -120,6 +118,55 @@ final class BuildHistoryTests: XCTestCase {
         XCTAssertLessThanOrEqual(diagnostics.errors.map { $0.utf8.count }.max() ?? 0, 2_048)
     }
 
+    func testKernelExitRequiresGrantedStatusAndHandlesWaitStatus() {
+        var event = kevent64_s()
+        event.fflags = UInt32(NOTE_EXIT)
+        XCTAssertNil(BuildExitEvents.result(for: event), "An absent status can appear as zero")
+        event.fflags = UInt32(NOTE_EXITSTATUS)
+        XCTAssertNil(BuildExitEvents.result(for: event))
+        event.fflags |= UInt32(NOTE_EXIT)
+        XCTAssertEqual(BuildExitEvents.result(for: event), .succeeded)
+        event.data = 65 << 8
+        XCTAssertEqual(BuildExitEvents.result(for: event), .failed)
+        event.data = Int64(SIGINT)
+        XCTAssertEqual(BuildExitEvents.result(for: event), .stopped)
+        event.data = Int64(SIGKILL)
+        XCTAssertEqual(BuildExitEvents.result(for: event), .unknown)
+        event.data = 0
+        event.flags = UInt16(EV_ERROR)
+        XCTAssertNil(BuildExitEvents.result(for: event))
+    }
+
+    func testKernelExitWinsExceptExplicitMCPInterruptionAndLeavesUnloggedErrorsEmpty() throws {
+        var history = BuildHistory(directory: folder)
+        let ok = try job(31, folder: "/plain/pass")
+        let bad = try job(32, folder: "/plain/fail")
+        let mcp = try job(33, folder: "/mcp")
+        let old = try job(32, folder: "/old", micros: 100)
+        let stopped = try job(34, folder: "/stopped")
+        let fallback = try job(35, folder: "/fallback")
+        let cursors = [
+            mcp.id: try cursor("** BUILD SUCCEEDED **\n"),
+            stopped.id: try cursor("** BUILD INTERRUPTED **\n"),
+            fallback.id: try cursor("error: compile failed\n** BUILD FAILED **\n")
+        ]
+        let live = [ok, bad, mcp, old, stopped, fallback]
+        _ = history.observe(live, cursors: cursors, now: start)
+        _ = history.observe(live, cursors: cursors, now: start.addingTimeInterval(1),
+                            exits: [ok.id: .succeeded, bad.id: .failed, mcp.id: .failed, stopped.id: .failed])
+        _ = history.observe([], cursors: cursors, now: start.addingTimeInterval(2))
+        _ = history.observe([], cursors: cursors, now: start.addingTimeInterval(3))
+        let records = Dictionary(uniqueKeysWithValues: history.snapshot.records.map { ($0.projectKey, $0) })
+        XCTAssertEqual(records["/plain/pass/Demo.xcodeproj"]?.result, .succeeded)
+        XCTAssertEqual(records["/plain/fail/Demo.xcodeproj"]?.result, .failed)
+        XCTAssertEqual(records["/plain/fail/Demo.xcodeproj"]?.errors, [])
+        XCTAssertEqual(records["/mcp/Demo.xcodeproj"]?.result, .failed)
+        XCTAssertEqual(records["/stopped/Demo.xcodeproj"]?.result, .stopped)
+        XCTAssertEqual(records["/fallback/Demo.xcodeproj"]?.result, .failed)
+        XCTAssertEqual(records["/fallback/Demo.xcodeproj"]?.errors, ["error: compile failed"])
+        XCTAssertEqual(records["/old/Demo.xcodeproj"]?.result, .unknown)
+    }
+
     func testShellQuotingAndCredentialRedaction() throws {
         XCTAssertEqual(HistoryPrivacy.command(["xcodebuild", "-scheme", "A 'B' $(touch demo)", "", "build"]),
                        #"xcodebuild -scheme 'A '\''B'\'' $(touch demo)' '' build"#)
@@ -142,10 +189,104 @@ final class BuildHistoryTests: XCTestCase {
                                    startedAt: start, duration: 1, result: .failed, errors: ["error: rejected"])
         let b = BuildHistoryRecord(id: UUID(), projectName: "B", projectKey: "/b", command: nil,
                                    startedAt: start.addingTimeInterval(2), duration: 2, result: .succeeded, errors: [])
-        XCTAssertEqual(try first.update(adding: [a], deleting: nil), [a])
-        XCTAssertEqual(try second.update(adding: [a, b], deleting: nil), [b, a])
-        XCTAssertEqual(try first.update(adding: [], deleting: a.id), [b])
-        XCTAssertEqual(try second.update(adding: [b], deleting: nil), [b])
+        XCTAssertEqual(try first.update(adding: [a]), [a])
+        XCTAssertEqual(try second.update(adding: [a, b]), [b, a])
+        XCTAssertEqual(try first.update(adding: [], deleting: [a.id]), [b])
+        XCTAssertEqual(try second.update(adding: [b]), [b])
+    }
+
+    func testSecondInstanceUpgradesUnknownWithoutDowngradingConfirmedOutcome() throws {
+        let old = BuildHistoryStore(directory: folder)
+        let new = BuildHistoryStore(directory: folder)
+        let id = UUID()
+        func row(_ state: BuildHistoryResult, errors: [String] = []) -> BuildHistoryRecord {
+            BuildHistoryRecord(id: id, projectName: "A", projectKey: "/a", command: nil,
+                               startedAt: start, duration: 1, result: state, errors: errors)
+        }
+        let unknown = row(.unknown)
+        let failure = row(.failed, errors: ["error: rejected"])
+        XCTAssertEqual(try old.update(adding: [unknown]), [unknown])
+        XCTAssertEqual(try new.update(adding: [failure]), [failure])
+        XCTAssertEqual(try old.update(adding: [unknown, row(.succeeded)]), [failure])
+        XCTAssertEqual(try old.update(adding: [], deleting: [id]), [])
+    }
+
+    private func row(_ result: BuildHistoryResult, project: String = "/first", offset: TimeInterval = 0) -> BuildHistoryRecord {
+        BuildHistoryRecord(id: UUID(), projectName: "Demo", projectKey: project + "/Demo.xcodeproj",
+                           command: "xcodebuild", startedAt: start.addingTimeInterval(offset),
+                           duration: 2, result: result, errors: result == .failed ? ["error: fixture"] : [])
+    }
+
+    func testSingleDeletionAcceptsAnyResultAndEmptySelectionDoesNothing() throws {
+        let rows = [row(.succeeded), row(.failed), row(.unknown), row(.stopped)]
+        let store = BuildHistoryStore(directory: folder)
+        _ = try store.update(adding: rows)
+        var history = BuildHistory(directory: folder)
+        _ = history.observe([], cursors: [:], now: start)
+        var expected = Set(rows.map(\.id))
+        history.delete([])
+        XCTAssertEqual(Set(history.snapshot.records.map(\.id)), expected)
+        for record in rows {
+            history.delete([record.id])
+            expected.remove(record.id)
+            XCTAssertEqual(Set(history.snapshot.records.map(\.id)), expected)
+            XCTAssertFalse(history.snapshot.storageFailed)
+        }
+        XCTAssertEqual(try store.update(adding: []), [])
+    }
+
+    func testConfirmedProjectAndAllBatchesPreserveNewRecordsAndSameNameProjects() throws {
+        let store = BuildHistoryStore(directory: folder)
+        let otherInstance = BuildHistoryStore(directory: folder)
+        let first = row(.succeeded)
+        let second = row(.failed)
+        let sameNameDifferentProject = row(.unknown, project: "/second", offset: 1)
+        _ = try store.update(adding: [first, second, sameNameDifferentProject])
+
+        var history = BuildHistory(directory: folder)
+        _ = history.observe([], cursors: [:], now: start)
+        let confirmedProjectIDs = Set(history.snapshot.records.filter { $0.projectKey == first.projectKey }.map(\.id))
+        let newBuildInSameProject = row(.stopped, offset: 2)
+        _ = try otherInstance.update(adding: [newBuildInSameProject])
+        history.delete(confirmedProjectIDs)
+        XCTAssertEqual(history.snapshot.records, [newBuildInSameProject, sameNameDifferentProject])
+
+        let confirmedAllIDs = Set(history.snapshot.records.map(\.id))
+        let afterConfirmation = row(.succeeded, offset: 3)
+        _ = try otherInstance.update(adding: [afterConfirmation])
+        history.delete(confirmedAllIDs)
+        XCTAssertEqual(history.snapshot.records, [afterConfirmation])
+
+        var reopened = BuildHistory(directory: folder)
+        _ = reopened.observe([], cursors: [:], now: start)
+        XCTAssertEqual(reopened.snapshot.records, [afterConfirmation])
+        reopened.delete([afterConfirmation.id])
+        XCTAssertEqual(try store.update(adding: []), [])
+    }
+
+    func testLockFailureLeavesBatchUntouchedUntilExplicitRetry() throws {
+        let store = BuildHistoryStore(directory: folder)
+        let rows = [row(.failed, offset: 1), row(.succeeded)]
+        _ = try store.update(adding: rows)
+        var history = BuildHistory(directory: folder)
+        _ = history.observe([], cursors: [:], now: start)
+        let before = try Data(contentsOf: file)
+        let ids = Set(rows.map(\.id))
+        let lock = open(folder.path, O_RDONLY | O_DIRECTORY)
+        XCTAssertGreaterThanOrEqual(lock, 0)
+        defer { close(lock) }
+        XCTAssertEqual(flock(lock, LOCK_EX | LOCK_NB), 0)
+        history.delete(ids)
+        XCTAssertTrue(history.snapshot.storageFailed)
+        XCTAssertEqual(history.snapshot.records, rows)
+        XCTAssertEqual(try Data(contentsOf: file), before)
+
+        XCTAssertEqual(flock(lock, LOCK_UN), 0)
+        _ = history.observe([], cursors: [:], now: start.addingTimeInterval(1))
+        XCTAssertEqual(try store.update(adding: []), rows)
+        history.delete(ids)
+        XCTAssertFalse(history.snapshot.storageFailed)
+        XCTAssertEqual(try store.update(adding: []), [])
     }
 
     func testPendingWriteRetriesAfterAnotherInstanceUnlocks() throws {
@@ -163,7 +304,7 @@ final class BuildHistoryTests: XCTestCase {
         _ = history.observe([], cursors: [:], now: start.addingTimeInterval(3))
         XCTAssertFalse(history.snapshot.storageFailed)
         XCTAssertEqual(history.snapshot.records.count, 1)
-        XCTAssertEqual(try BuildHistoryStore(directory: folder).update(adding: [], deleting: nil), history.snapshot.records)
+        XCTAssertEqual(try BuildHistoryStore(directory: folder).update(adding: []), history.snapshot.records)
     }
 
     func testCorruptionIsVisibleAndNeverOverwritten() throws {
@@ -186,16 +327,16 @@ final class BuildHistoryTests: XCTestCase {
         let store = BuildHistoryStore(directory: folder)
         try manager.createDirectory(at: destination, withIntermediateDirectories: false)
         try manager.createSymbolicLink(at: folder, withDestinationURL: destination)
-        XCTAssertThrowsError(try store.update(adding: [], deleting: nil))
+        XCTAssertThrowsError(try store.update(adding: []))
         try manager.removeItem(at: folder)
         try manager.createDirectory(at: folder, withIntermediateDirectories: false)
         let external = destination.appendingPathComponent("other.json")
         try Data("[]".utf8).write(to: external)
         try manager.createSymbolicLink(at: file, withDestinationURL: external)
-        XCTAssertThrowsError(try store.update(adding: [], deleting: nil))
+        XCTAssertThrowsError(try store.update(adding: []))
         try manager.removeItem(at: file)
         try manager.linkItem(at: external, to: file)
-        XCTAssertThrowsError(try store.update(adding: [], deleting: nil))
+        XCTAssertThrowsError(try store.update(adding: []))
         XCTAssertEqual(try Data(contentsOf: external), Data("[]".utf8))
     }
 }

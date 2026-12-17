@@ -562,6 +562,159 @@
         }
       }
     },
+    "history.cleanup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean up build history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理构建历史"
+          }
+        }
+      }
+    },
+    "history.clearAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all history…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理全部历史…"
+          }
+        }
+      }
+    },
+    "history.clearAllPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all build history?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理全部构建历史？"
+          }
+        }
+      }
+    },
+    "history.clearConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear History"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理历史"
+          }
+        }
+      }
+    },
+    "history.clearCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing records to delete: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将删除现有 %lld 条记录。"
+          }
+        }
+      }
+    },
+    "history.clearImpact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can’t be undone. Running builds aren’t affected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此操作无法撤销，不影响正在运行的构建。"
+          }
+        }
+      }
+    },
+    "history.clearProject": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear current project…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理当前项目…"
+          }
+        }
+      }
+    },
+    "history.clearProjectLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目：%@"
+          }
+        }
+      }
+    },
+    "history.clearProjectPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear this project’s build history?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理当前项目的构建历史？"
+          }
+        }
+      }
+    },
     "history.copied": {
       "extractionState": "manual",
       "localizations": {
@@ -602,13 +755,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete failed build record"
+            "value": "Delete build record"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除失败记录"
+            "value": "删除构建记录"
           }
         }
       }
@@ -619,13 +772,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete this failed build record?"
+            "value": "Delete this build record?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除这条失败记录？"
+            "value": "删除这条构建记录？"
           }
         }
       }

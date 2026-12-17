@@ -8,7 +8,7 @@ struct BuildHistoryStore {
 
     // Serialize read/merge/replace across independent app instances. Lock the directory,
     // not the file whose inode changes on every atomic save.
-    func update(adding records: [BuildHistoryRecord], deleting id: UUID?) throws -> [BuildHistoryRecord] {
+    func update(adding records: [BuildHistoryRecord], deleting ids: Set<UUID> = []) throws -> [BuildHistoryRecord] {
         guard mkdir(directory.path, 0o700) == 0 || errno == EEXIST else { throw POSIXError(.EACCES) }
         let dir = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard dir >= 0 else { throw POSIXError(.EACCES) }
@@ -19,13 +19,28 @@ struct BuildHistoryStore {
         guard fchmod(dir, 0o700) == 0 else { throw POSIXError(.EACCES) }
 
         var current = try read(from: dir)
-        let oldCount = current.count
-        var known = Set(current.map(\.id))
-        current += records.filter { known.insert($0.id).inserted }
-        let added = current.count != oldCount
-        if let id { current.removeAll { $0.id == id && $0.result == .failed } }
+        var changed = false
+        var index = Dictionary(uniqueKeysWithValues: current.enumerated().map { ($1.id, $0) })
+        for record in records {
+            if let found = index[record.id] {
+                // Another app instance may only have observed disappearance.
+                guard current[found].result == .unknown, record.result != .unknown else { continue }
+                current[found] = record
+            } else {
+                index[record.id] = current.count
+                current.append(record)
+            }
+            changed = true
+        }
+        if !ids.isEmpty {
+            // The caller confirms concrete IDs. Records added by another instance
+            // after confirmation aren't in this set and must survive this update.
+            let before = current.count
+            current.removeAll { ids.contains($0.id) }
+            changed = changed || current.count != before
+        }
         current.sort { $0.startedAt > $1.startedAt }
-        if added || current.count != oldCount { try write(current, in: dir) }
+        if changed { try write(current, in: dir) }
         return current
     }
 

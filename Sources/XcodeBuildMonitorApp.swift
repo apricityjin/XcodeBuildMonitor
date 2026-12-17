@@ -17,8 +17,17 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSHostingController(rootView: MonitorPanel(monitor: monitor, updates: updates, language: language))
-        content.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
+        let content = NSHostingController(rootView: MonitorPanel(
+            monitor: monitor, updates: updates, language: language,
+            onSizeChange: { [weak self] size in
+                // Let SwiftUI finish layout before changing the native container.
+                Task { @MainActor [weak self] in
+                    guard let self, popover.isShown else { return }
+                    resizePanel(to: size)
+                }
+            }
+        ))
+        content.sizingOptions = [] // NSPopover is the only owner of the presented size.
         popover.contentViewController = content
         popover.behavior = .transient
         item.button?.target = self
@@ -66,10 +75,22 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
 
     private func showPanel() {
         guard let button = item.button, !popover.isShown else { return }
-        if let view = popover.contentViewController?.view {
-            popover.contentSize = view.fittingSize
+        if let content = popover.contentViewController as? NSHostingController<MonitorPanel> {
+            // Ask SwiftUI for the ideal size while closed, then leave sizing to AppKit.
+            content.sizingOptions = [.preferredContentSize]
+            let size = content.preferredContentSize
+            content.sizingOptions = []
+            resizePanel(to: size)
         }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    private func resizePanel(to size: NSSize) {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let target = NSSize(width: ceil(size.width), height: ceil(size.height))
+        guard popover.contentSize != target else { return }
+        popover.contentSize = target
     }
 }
 
@@ -79,6 +100,7 @@ final class Monitor {
         .appendingPathComponent(".xbm", isDirectory: true))
     private var saved = BuildHistorySnapshot()
     var history: [BuildHistoryRecord] { saved.records }
+    var historyProjectGroups: [String: String] { saved.projectGroups }
     var historyStorageFailed: Bool { saved.storageFailed }
     private(set) var builds: [BuildSnapshot] = []
     private(set) var stopping: [ProcessIdentity: Date] = [:]
@@ -115,8 +137,9 @@ final class Monitor {
         }
     }
 
-    func deleteHistoryRecord(_ id: UUID) {
-        Task { saved = await scanner.deleteHistoryRecord(id) }
+    func deleteHistoryRecords(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        Task { saved = await scanner.deleteHistoryRecords(ids) }
     }
 
     func stop(_ build: BuildSnapshot) {

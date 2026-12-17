@@ -35,13 +35,15 @@ struct PanelIconButton: View {
     let label: String
     let symbol: String
     var hint: String? = nil
+    var role: ButtonRole? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(role: role, action: action) {
             Label(label, systemImage: symbol)
                 .labelStyle(.iconOnly)
                 .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(role == .destructive ? Color(nsColor: .systemRed) : nil)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
@@ -101,7 +103,7 @@ struct PanelActions: View {
                 .actionSurface()
             }
 
-            PanelIconButton(label: l10n.text("action.quit"), symbol: "power", hint: l10n.text("help.quit")) {
+            PanelIconButton(label: l10n.text("action.quit"), symbol: "power", hint: l10n.text("help.quit"), role: .destructive) {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q")
