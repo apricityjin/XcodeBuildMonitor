@@ -24,13 +24,17 @@ struct BuildProcess: Identifiable, Sendable {
     let configuration: String?
     let matchFields: [String: String]
     let action: BuildAction
+    #if !XBM_READ_ONLY
+    let historyCommand: String?
+    let workingDirectory: String?
+    #endif
 
     var title: String {
         scheme ?? project.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
             ?? "xcodebuild"
     }
 
-    init?(id: ProcessIdentity, parent: pid_t, arguments: [String]) {
+    init?(id: ProcessIdentity, parent: pid_t, arguments: [String], workingDirectory: String? = nil) {
         let queries: Set<String> = [
             "-list", "-version", "-help", "-usage", "-showsdks", "-showdestinations",
             "-showBuildSettings", "-showBuildSettingsForIndex", "-showTestPlans",
@@ -45,6 +49,10 @@ struct BuildProcess: Identifiable, Sendable {
         }
         self.id = id
         self.parent = parent
+        #if !XBM_READ_ONLY
+        historyCommand = HistoryPrivacy.command(arguments)
+        self.workingDirectory = workingDirectory
+        #endif
         scheme = value("-scheme") ?? value("-target")
         project = value("-workspace") ?? value("-project")
         configuration = value("-configuration")
@@ -110,7 +118,14 @@ enum ProcessTable {
         let id = ProcessIdentity(pid: pid, startSeconds: Int(proc.pbi_start_tvsec),
                                  startMicroseconds: Int(proc.pbi_start_tvusec), executable: executable)
         guard let arguments = arguments(pid: pid) else { return nil }
+        #if XBM_READ_ONLY
         return BuildProcess(id: id, parent: pid_t(proc.pbi_ppid), arguments: arguments)
+        #else
+        let directory = workingDirectory(pid: pid)
+        guard let live = currentProcess(pid: pid), live.pbi_start_tvsec == id.startSeconds,
+              live.pbi_start_tvusec == id.startMicroseconds else { return nil }
+        return BuildProcess(id: id, parent: pid_t(proc.pbi_ppid), arguments: arguments, workingDirectory: directory)
+        #endif
     }
 
     private static func arguments(pid: pid_t) -> [String]? {
@@ -134,6 +149,16 @@ enum ProcessTable {
     }
 
     #if !XBM_READ_ONLY
+    private static func workingDirectory(pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) {
+            String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        return path.hasPrefix("/") ? path : nil
+    }
+
     static func interrupt(_ id: ProcessIdentity) throws {
         // SIGINT is the CLI's Ctrl-C. Never signal the shell, node, a group or a build service.
         guard id.pid > 1, build(pid: id.pid)?.id == id,

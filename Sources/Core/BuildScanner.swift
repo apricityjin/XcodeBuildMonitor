@@ -15,9 +15,25 @@ actor BuildScanner {
         self.reportsSourceFiles = reportsSourceFiles
     }
 
-    // The app's unscoped path retains its prior candidate and cancellation behavior.
+    #if !XBM_READ_ONLY
+    private var history: BuildHistory?
+
+    init(historyDirectory: URL) {
+        reportsSourceFiles = true
+        history = BuildHistory(directory: historyDirectory)
+    }
+
+    var historySnapshot: BuildHistorySnapshot { history?.snapshot ?? BuildHistorySnapshot() }
+
+    func deleteHistoryRecord(_ id: UUID) -> BuildHistorySnapshot {
+        history?.delete(id)
+        return historySnapshot
+    }
+    #endif
+
     func sample() throws -> [BuildSnapshot] {
-        sample(jobs: try ProcessTable.activeBuilds())
+        let jobs = try ProcessTable.activeBuilds()
+        return sample(jobs: jobs, competing: jobs)
     }
 
     // CLI visibility is applied before any log discovery or file reads. Keep the
@@ -28,8 +44,12 @@ actor BuildScanner {
     }
 
     private func sample(jobs: [BuildProcess], competing: [BuildProcess] = []) -> [BuildSnapshot] {
-        let active = Set(jobs.map(\.id))
         let now = Date()
+        #if !XBM_READ_ONLY
+        let active = history?.observe(jobs, cursors: cursors, now: now) ?? Set(jobs.map(\.id))
+        #else
+        let active = Set(jobs.map(\.id))
+        #endif
         retired = retired.filter { $0.value > now }
         for (id, cursor) in cursors where !active.contains(id) {
             // The writer can keep a previous job’s descriptor open during finalization.

@@ -75,7 +75,11 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
 
 @MainActor @Observable
 final class Monitor {
-    private let scanner = BuildScanner(reportsSourceFiles: true)
+    private let scanner = BuildScanner(historyDirectory: FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".xbm", isDirectory: true))
+    private var saved = BuildHistorySnapshot()
+    var history: [BuildHistoryRecord] { saved.records }
+    var historyStorageFailed: Bool { saved.storageFailed }
     private(set) var builds: [BuildSnapshot] = []
     private(set) var stopping: [ProcessIdentity: Date] = [:]
     var onChange: (() -> Void)?
@@ -99,6 +103,8 @@ final class Monitor {
         }
         do {
             builds = try await scanner.sample()
+            let snapshot = await scanner.historySnapshot
+            if saved != snapshot { saved = snapshot }
             let visible = Set(builds.map(\.id))
             stopping = stopping.filter { visible.contains($0.key) }
             unavailable = false
@@ -107,6 +113,10 @@ final class Monitor {
             builds = []
             unavailable = true
         }
+    }
+
+    func deleteHistoryRecord(_ id: UUID) {
+        Task { saved = await scanner.deleteHistoryRecord(id) }
     }
 
     func stop(_ build: BuildSnapshot) {

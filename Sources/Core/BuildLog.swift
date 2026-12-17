@@ -243,6 +243,9 @@ struct LogCursor: Sendable {
     private let reportsSourceFiles: Bool
     private(set) var offset: UInt64 = 0
     private(set) var activity = Activity()
+    #if !XBM_READ_ONLY
+    private(set) var diagnostics = BuildDiagnostics()
+    #endif
 
     init(log: BuildLog, reportsSourceFiles: Bool = false) {
         self.log = log
@@ -250,18 +253,26 @@ struct LogCursor: Sendable {
     }
 
     /// Stay near live output even when attaching to a large build; count only observed steps.
-    mutating func poll() throws {
+    mutating func poll(final: Bool = false) throws {
         guard let file = log.open() else { throw POSIXError(.ENOENT) }
         let size = try file.seekToEnd()
         if size < offset { throw POSIXError(.ESTALE) }
         guard size > offset else { return }
         let start = max(offset, size - min(size, 1_048_576))
         try file.seek(toOffset: start)
-        guard let data = try file.read(upToCount: Int(size - start)),
-              let end = data.lastIndex(of: 10) else { return }
-        let complete = data[...end]
+        guard let data = try file.read(upToCount: Int(size - start)) else { return }
+        let complete: Data
+        if final, start + UInt64(data.count) == size {
+            complete = data // A finished writer need not end the last marker with a newline.
+        } else if let end = data.lastIndex(of: 10) {
+            complete = data[...end]
+        } else { return }
         let lines = start == offset ? complete : complete.drop(while: { $0 != 10 })
-        activity.consume(String(decoding: lines, as: UTF8.self), reportsSourceFiles: reportsSourceFiles)
+        let text = String(decoding: lines, as: UTF8.self)
+        activity.consume(text, reportsSourceFiles: reportsSourceFiles)
+        #if !XBM_READ_ONLY
+        if reportsSourceFiles { diagnostics.consume(text) }
+        #endif
         offset = start + UInt64(complete.count)
     }
 }
