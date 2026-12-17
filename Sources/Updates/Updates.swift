@@ -1,0 +1,122 @@
+import Foundation
+import Observation
+
+@MainActor @Observable
+final class Updates {
+    enum Relation: Equatable {
+        case newerRelease, current, newerBuild, cannotCompare
+    }
+
+    struct Record: Codable, Equatable {
+        let checkedAt: Date
+        let result: ReleaseCheck
+    }
+
+    private static let automaticKey = "automaticallyChecksForUpdates"
+    private static let recordKey = "lastGitHubReleaseCheck"
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private let fetch: @Sendable () async -> ReleaseCheck
+    @ObservationIgnored private var checkTask: Task<Void, Never>?
+    @ObservationIgnored private var scheduler: Task<Void, Never>?
+    @ObservationIgnored private var checkingAutomatically = false
+    @ObservationIgnored var onChange: (() -> Void)?
+    private(set) var automaticallyChecks: Bool
+    private(set) var isChecking = false
+    private(set) var last: Record?
+    let currentVersion: String?
+
+    var latestTag: String? {
+        guard case .release(let tag) = last?.result else { return nil }
+        return tag
+    }
+
+    var relation: Relation? {
+        guard let latestTag else { return nil }
+        guard let currentVersion, let installed = ReleaseVersion(currentVersion), let latest = ReleaseVersion(latestTag)
+        else { return .cannotCompare }
+        if latest > installed { return .newerRelease }
+        return installed > latest ? .newerBuild : .current
+    }
+
+    var updateTag: String? { relation == .newerRelease ? latestTag : nil }
+
+    init(
+        defaults: UserDefaults = .standard,
+        currentVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+        now: @escaping () -> Date = Date.init,
+        fetch: @escaping @Sendable () async -> ReleaseCheck = { await GitHubReleaseClient.live.latest() }
+    ) {
+        self.defaults = defaults
+        self.currentVersion = currentVersion
+        self.now = now
+        self.fetch = fetch
+        defaults.register(defaults: [Self.automaticKey: true])
+        automaticallyChecks = defaults.bool(forKey: Self.automaticKey)
+        if let data = defaults.data(forKey: Self.recordKey) {
+            last = try? JSONDecoder().decode(Record.self, from: data)
+        }
+    }
+
+    func scheduleAutomaticChecks() {
+        guard scheduler == nil else { return }
+        scheduler = Task { [weak self] in
+            while !Task.isCancelled {
+                guard self != nil else { return }
+                self?.checkAutomaticallyIfDue()
+                try? await Task.sleep(for: .seconds(60 * 60))
+            }
+        }
+    }
+
+    func setAutomatic(_ enabled: Bool) {
+        guard automaticallyChecks != enabled else { return }
+        automaticallyChecks = enabled
+        defaults.set(enabled, forKey: Self.automaticKey)
+        if enabled {
+            checkAutomaticallyIfDue()
+        } else if checkingAutomatically {
+            checkTask?.cancel()
+            checkTask = nil
+            checkingAutomatically = false
+            isChecking = false
+        }
+    }
+
+    @discardableResult
+    func checkAutomaticallyIfDue() -> Task<Void, Never>? {
+        guard automaticallyChecks else { return nil }
+        if let checkedAt = last?.checkedAt, (0..<(24 * 60 * 60.0)).contains(now().timeIntervalSince(checkedAt)) {
+            return nil
+        }
+        return startCheck(automatic: true)
+    }
+
+    @discardableResult
+    func checkNow() -> Task<Void, Never>? {
+        startCheck(automatic: false)
+    }
+
+    private func startCheck(automatic: Bool) -> Task<Void, Never>? {
+        guard !isChecking else { return nil }
+        isChecking = true
+        checkingAutomatically = automatic
+        let load = fetch
+        let task = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let result = await load()
+            guard !Task.isCancelled, let self else { return }
+            let record = Record(checkedAt: now(), result: result)
+            last = record
+            if let data = try? JSONEncoder().encode(record) {
+                defaults.set(data, forKey: Self.recordKey)
+            }
+            checkTask = nil
+            checkingAutomatically = false
+            isChecking = false
+            onChange?()
+        }
+        checkTask = task
+        return task
+    }
+}

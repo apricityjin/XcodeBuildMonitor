@@ -12,6 +12,10 @@ struct ProcessIdentity: Hashable, Sendable {
     }
 }
 
+enum BuildAction: String, Sendable {
+    case build, archive, test, clean
+}
+
 struct BuildProcess: Identifiable, Sendable {
     let id: ProcessIdentity
     let parent: pid_t
@@ -19,7 +23,7 @@ struct BuildProcess: Identifiable, Sendable {
     let project: String?
     let configuration: String?
     let matchFields: [String: String]
-    let action: String
+    let action: BuildAction
 
     var title: String {
         scheme ?? project.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
@@ -45,10 +49,10 @@ struct BuildProcess: Identifiable, Sendable {
         project = value("-workspace") ?? value("-project")
         configuration = value("-configuration")
         matchFields = Self.commandFields(arguments)
-        if arguments.contains("archive") { action = "归档" }
-        else if arguments.contains(where: { ["test", "test-without-building", "build-for-testing"].contains($0) }) { action = "测试" }
-        else if arguments.contains("clean") && !arguments.contains("build") { action = "清理" }
-        else { action = "构建" }
+        if arguments.contains("archive") { action = .archive }
+        else if arguments.contains(where: { ["test", "test-without-building", "build-for-testing"].contains($0) }) { action = .test }
+        else if arguments.contains("clean") && !arguments.contains("build") { action = .clean }
+        else { action = .build }
     }
 
     static func commandFields(_ arguments: [String]) -> [String: String] {

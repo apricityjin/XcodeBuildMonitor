@@ -106,33 +106,43 @@ struct BuildLog: Sendable {
     }
 }
 
+enum BuildStage: String, Sendable {
+    case preparingDependencies = "preparing_dependencies"
+    case preparing, compiling
+    case processingResources = "processing_resources"
+    case runningScript = "running_script"
+    case linking, packaging
+    case signingAndValidating = "signing_and_validating"
+    case testing, succeeded, failed, interrupted
+}
+
 struct Activity: Equatable, Sendable {
-    var stage: String?
+    var stage: BuildStage?
     var target: String?
     var steps = 0
 
     mutating func consume(_ text: String) {
         for line in text.split(separator: "\n") where !line.hasPrefix(" ") && !line.hasPrefix("\t") {
             let task = line.prefix(while: { $0 != " " })
-            let stage: String
+            let stage: BuildStage
             switch task {
-            case "Resolve", "Fetching", "Updating", "Prepare": stage = "准备依赖"
+            case "Resolve", "Fetching", "Updating", "Prepare": stage = .preparingDependencies
             case "ComputePackagePrebuildTargetDependencyGraph", "ComputeTargetDependencyGraph",
                  "GatherProvisioningInputs", "CreateBuildDescription", "CreateBuildOperation",
-                 "CreateBuildRequest", "SendProjectDescription", "ExecuteExternalTool": stage = "准备构建"
+                 "CreateBuildRequest", "SendProjectDescription", "ExecuteExternalTool": stage = .preparing
             case "CompileC", "CompileSwift", "SwiftCompile", "SwiftEmitModule", "SwiftDriver",
-                 "ProcessPCH", "CompileMetalFile", "PrecompileModule", "ScanDependencies": stage = "编译代码"
+                 "ProcessPCH", "CompileMetalFile", "PrecompileModule", "ScanDependencies": stage = .compiling
             case "CompileAssetCatalog", "CompileAssetCatalogVariant", "CompileStoryboard", "CompileXIB",
-                 "ProcessInfoPlistFile", "CpResource", "Copy", "CopySwiftLibs", "LinkAssetCatalog": stage = "处理资源"
-            case "PhaseScriptExecution": stage = "运行脚本"
-            case "Ld", "Libtool", "CreateUniversalBinary": stage = "链接产物"
-            case "GenerateDSYMFile", "Strip", "ExtractAppIntentsMetadata", "Touch": stage = "打包产物"
-            case "CodeSign", "Validate", "ValidateEmbeddedBinary": stage = "签名与校验"
-            case "Testing", "Test": stage = "运行测试"
+                 "ProcessInfoPlistFile", "CpResource", "Copy", "CopySwiftLibs", "LinkAssetCatalog": stage = .processingResources
+            case "PhaseScriptExecution": stage = .runningScript
+            case "Ld", "Libtool", "CreateUniversalBinary": stage = .linking
+            case "GenerateDSYMFile", "Strip", "ExtractAppIntentsMetadata", "Touch": stage = .packaging
+            case "CodeSign", "Validate", "ValidateEmbeddedBinary": stage = .signingAndValidating
+            case "Testing", "Test": stage = .testing
             case "**":
-                if line.hasSuffix(" SUCCEEDED **") { self.stage = "构建成功" }
-                else if line.hasSuffix(" FAILED **") { self.stage = "构建失败" }
-                else if line.hasSuffix(" INTERRUPTED **") { self.stage = "构建已中断" }
+                if line.hasSuffix(" SUCCEEDED **") { self.stage = .succeeded }
+                else if line.hasSuffix(" FAILED **") { self.stage = .failed }
+                else if line.hasSuffix(" INTERRUPTED **") { self.stage = .interrupted }
                 else { continue }
                 target = nil
                 continue

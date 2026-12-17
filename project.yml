@@ -29,6 +29,7 @@ targets:
     platform: macOS
     sources:
       - Sources/Core
+      - Sources/Updates
       - Tests
     settings:
       base:

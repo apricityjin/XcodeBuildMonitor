@@ -80,7 +80,7 @@ final class MonitorTests: XCTestCase {
         try handle.close()
         try cursor.poll()
         XCTAssertEqual(cursor.activity.steps, 2)
-        XCTAssertEqual(cursor.activity.stage, "编译代码")
+        XCTAssertEqual(cursor.activity.stage, .compiling)
         XCTAssertEqual(cursor.activity.target, "B")
     }
 

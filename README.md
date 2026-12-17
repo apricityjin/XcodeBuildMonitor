@@ -4,7 +4,7 @@ macOS 菜单栏工具，用来查看由 Agent、XcodeBuildMCP 或终端在本机
 
 ## 运行
 
-需要 macOS 14+、含 Swift 6 的完整 Xcode（推荐 Xcode 16 或更新版本）。不需要网络服务、额外依赖或修改 Agent 配置。
+需要 macOS 14+、含 Swift 6 的完整 Xcode（推荐 Xcode 16 或更新版本）。构建监控在本机运行，不需要额外依赖或修改 Agent 配置。
 
 打开 `XcodeBuildMonitor.xcodeproj`，选择 **XcodeBuildMonitor → My Mac**，按 ⌘R。也可以直接运行：
 
@@ -26,4 +26,12 @@ make run
 
 点「停止」会复核当前用户、PID、进程启动时间（微秒）及实际可执行路径，向这一个 `xcodebuild` 发送一次 `SIGINT`，等价于请求 Ctrl-C。不向进程组、MCP 服务或共享编译服务发信号。发出中断不等于已退出；如果 8 秒后仍在运行，可手动重试，工具不会自动强制杀进程。列表移除表示不再检测到该任务，不代表构建成功。
 
-工具不依赖管理员权限，不上传信息、不保存日志或构建历史。它读取本机进程元数据和与构建匹配的 XcodeBuildMCP 日志；为访问这些信息，应用未开启 App Sandbox。
+工具不依赖管理员权限，不上传构建信息、不保存日志或构建历史。它读取本机进程元数据和与构建匹配的 XcodeBuildMCP 日志；为访问这些信息，应用未开启 App Sandbox。
+
+## 版本更新与语言
+
+菜单栏底部的「设置」可查看当前版本、最近一次检查、最新公开版本和 GitHub Releases。自动检查默认开启，只读取公开 Release 元数据，在启动和定时检查时按 24 小时间隔限制请求；也可关闭自动检查或手动点击「立即检查」。关闭自动检查不影响构建监控。对于私人仓库或未发布正式 Release 的仓库，界面会报告未找到公开版本，不会判断本机已是最新。监控工具不会下载、替换或安装更新。
+
+发布正式 GitHub Release 时，需用和打包版本一致的标签。例如 `MARKETING_VERSION=1.0.1`（打包后为 `CFBundleShortVersionString`）对应标签 `v1.0.1`。草稿和预发行版本不会作为可用更新提示。检查行为见 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。
+
+界面随 macOS 为应用选择的语言切换，内置简体中文和英语，其他语言默认使用英语。欢迎参考 [本地化贡献指南](CONTRIBUTING.md) 添加翻译。
