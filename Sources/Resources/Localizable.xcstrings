@@ -1276,6 +1276,13 @@
         }
       }
     },
+    "settings.installUpdate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Check and Install Update…"}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "检查并安装更新…"}}
+      }
+    },
     "settings.language": {
       "extractionState": "manual",
       "localizations": {

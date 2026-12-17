@@ -3,6 +3,11 @@ import Observation
 
 @MainActor @Observable
 final class Updates {
+    struct Installation {
+        let canStart: () -> Bool
+        let start: () -> Void
+    }
+
     enum Relation: Equatable {
         case newerRelease, current, newerBuild, cannotCompare
     }
@@ -17,11 +22,13 @@ final class Updates {
     private static let recordKey = "lastGitHubReleaseCheck"
     private let defaults: UserDefaults
     private let now: () -> Date
+    private let installation: Installation?
     private let fetch: @Sendable () async -> ReleaseCheck
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     @ObservationIgnored private var scheduler: Task<Void, Never>?
     @ObservationIgnored private var checkingAutomatically = false
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onCheckFinished: ((Bool, Bool) -> Void)?
     private(set) var automaticallyChecks: Bool
     private(set) var isChecking = false
     private(set) var last: Record?
@@ -41,16 +48,24 @@ final class Updates {
     }
 
     var updateTag: String? { relation == .newerRelease ? latestTag : nil }
+    var canInstallUpdate: Bool { installation?.canStart() == true }
+
+    func installUpdate() {
+        guard canInstallUpdate else { return }
+        installation?.start()
+    }
 
     init(
         defaults: UserDefaults = .standard,
         currentVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
         now: @escaping () -> Date = Date.init,
+        installation: Installation? = nil,
         fetch: @escaping @Sendable () async -> ReleaseCheck = { await GitHubReleaseClient.live.latest() }
     ) {
         self.defaults = defaults
         self.currentVersion = currentVersion
         self.now = now
+        self.installation = installation
         self.fetch = fetch
         defaults.register(defaults: [Self.automaticKey: true])
         automaticallyChecks = defaults.bool(forKey: Self.automaticKey)
@@ -116,6 +131,8 @@ final class Updates {
             checkTask = nil
             checkingAutomatically = false
             isChecking = false
+            let succeeded = if case .release = result { true } else { false }
+            onCheckFinished?(automatic, succeeded)
             onChange?()
         }
         checkTask = task

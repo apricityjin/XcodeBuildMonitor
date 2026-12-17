@@ -6,7 +6,13 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDele
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let monitor = Monitor()
-    private let updates = Updates()
+    private let installer = SparkleInstallation()
+    private lazy var updates = Updates(installation: installer.map { installer in
+        .init(canStart: { installer.canStart }, start: { [weak self] in
+            self?.popover.performClose(nil)
+            installer.install()
+        })
+    })
     private let language = LanguagePreferences()
 
     static func main() {
@@ -39,6 +45,10 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDele
         updates.onChange = { [weak self] in self?.updateStatusItem() }
         language.onChange = { [weak self] in self?.updateStatusItem() }
         updateStatusItem()
+        installer?.start()
+        updates.onCheckFinished = { automatic, succeeded in
+            Task { await DiagnosticLog.shared.record(.updateCheck(automatic: automatic, succeeded: succeeded)) }
+        }
         updates.scheduleAutomaticChecks()
         // During launch the menu bar window can be visible but still have a zero-height frame.
         Task {

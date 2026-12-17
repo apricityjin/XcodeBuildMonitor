@@ -59,6 +59,11 @@ struct SettingsPanel: View {
                         updates.checkNow()
                     }
                     .disabled(updates.isChecking)
+                    if updates.canInstallUpdate {
+                        PanelIconButton(label: l10n.text("settings.installUpdate"), symbol: "arrow.down.circle") {
+                            updates.installUpdate()
+                        }
+                    }
                 }
             }.padding(12).floatingCard()
             DiagnosticSettingsCard()

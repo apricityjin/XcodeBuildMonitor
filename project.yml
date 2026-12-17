@@ -3,21 +3,43 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 settings:
   base:
     SWIFT_VERSION: 6.0
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     GENERATE_INFOPLIST_FILE: YES
-    CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: 0.3.0
+    CURRENT_PROJECT_VERSION: 3
+    MARKETING_VERSION: 0.4.0
 targets:
   XcodeBuildMonitor:
     type: application
     platform: macOS
+    dependencies:
+      - package: Sparkle
+    info:
+      path: Configuration/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SUFeedURL: $(XBM_SPARKLE_FEED_URL)
+        SUPublicEDKey: $(XBM_SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: false
+        SUAllowsAutomaticUpdates: false
+        SUAllowsPackageUpdates: false
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
+        SURequireFeedBundleIdentifier: true
+        SUSignedFeedFailureExpirationInterval: 0
     sources:
       - Sources
       - path: LICENSE
+        buildPhase: resources
+      - path: Configuration/Sparkle-LICENSE.txt
         buildPhase: resources
     settings:
       base:
@@ -28,12 +50,16 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
+        XBM_SPARKLE_FEED_URL: https://raw.githubusercontent.com/apricityjin/XcodeBuildMonitor/main/updates/appcast.xml
+        XBM_SPARKLE_PUBLIC_KEY: EE8C4cMT4BboAJxlXcvHZLT37f3lGj3k+Se138tnUcc=
   MonitorTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - Sources/Core
-      - Sources/Updates
+      - path: Sources/Updates
+        excludes:
+          - SparkleInstallation.swift
       - Sources/UI/Localization.swift
       - Sources/Resources
       - Tests

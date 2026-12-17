@@ -95,6 +95,42 @@ final class UpdatesTests: XCTestCase {
     }
 
     @MainActor
+    func testInstallationNeedsReadyUpdaterButNotTheGitHubReleaseCheck() async throws {
+        let suite = "XcodeBuildMonitor.test.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let unavailable = Updates(defaults: defaults, fetch: { .failed(.connection) })
+        XCTAssertFalse(unavailable.canInstallUpdate)
+        unavailable.installUpdate()
+
+        var ready = false
+        var starts = 0
+        let updates = Updates(defaults: defaults, installation: .init(
+            canStart: { ready }, start: { starts += 1 }
+        ), fetch: { .failed(.rateLimited) })
+        XCTAssertFalse(updates.canInstallUpdate)
+        updates.installUpdate()
+        XCTAssertEqual(starts, 0)
+        var recordedChecks = 0
+        updates.onCheckFinished = { automatic, succeeded in
+            XCTAssertFalse(automatic)
+            XCTAssertFalse(succeeded)
+            recordedChecks += 1
+        }
+        let check = try XCTUnwrap(updates.checkNow())
+        await check.value
+        XCTAssertNil(updates.updateTag)
+
+        ready = true
+        XCTAssertTrue(updates.canInstallUpdate)
+        updates.installUpdate()
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(recordedChecks, 1)
+        XCTAssertEqual(updates.last?.result, .failed(.rateLimited))
+    }
+
+    @MainActor
     func testAutomaticOptOutManualCheckAndPersistentTTL() async throws {
         let suite = "XcodeBuildMonitor.test.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -140,6 +176,7 @@ final class UpdatesTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let fetcher = Fetcher(wait: true)
         let updates = Updates(defaults: defaults, currentVersion: "1.0", fetch: { await fetcher.fetch() })
+        updates.onCheckFinished = { _, _ in XCTFail("Cancelled checks must not be reported as completed") }
         let inFlight = try XCTUnwrap(updates.checkAutomaticallyIfDue())
         await fetcher.waitForStart()
         XCTAssertTrue(updates.isChecking)
