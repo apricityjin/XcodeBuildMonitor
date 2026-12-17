@@ -368,7 +368,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor;
 				SDKROOT = macosx;
 				XBM_SPARKLE_FEED_URL = "https://raw.githubusercontent.com/apricityjin/XcodeBuildMonitor/main/updates/appcast.xml";
-				XBM_SPARKLE_PUBLIC_KEY = "EE8C4cMT4BboAJxlXcvHZLT37f3lGj3k+Se138tnUcc=";
+				XBM_SPARKLE_PUBLIC_KEY = "2Coe+uiYFqyyjG6DnBEPf7S18CQTAQ6z7Qkc8AuP3Kw=";
 			};
 			name = Debug;
 		};
@@ -405,7 +405,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor;
 				SDKROOT = macosx;
 				XBM_SPARKLE_FEED_URL = "https://raw.githubusercontent.com/apricityjin/XcodeBuildMonitor/main/updates/appcast.xml";
-				XBM_SPARKLE_PUBLIC_KEY = "EE8C4cMT4BboAJxlXcvHZLT37f3lGj3k+Se138tnUcc=";
+				XBM_SPARKLE_PUBLIC_KEY = "2Coe+uiYFqyyjG6DnBEPf7S18CQTAQ6z7Qkc8AuP3Kw=";
 			};
 			name = Release;
 		};
