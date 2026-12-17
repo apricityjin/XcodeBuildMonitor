@@ -7,6 +7,7 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let monitor = Monitor()
     private let updates = Updates()
+    private let language = LanguagePreferences()
 
     static func main() {
         let app = NSApplication.shared
@@ -16,7 +17,7 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSHostingController(rootView: MonitorPanel(monitor: monitor, updates: updates))
+        let content = NSHostingController(rootView: MonitorPanel(monitor: monitor, updates: updates, language: language))
         content.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
         popover.contentViewController = content
         popover.behavior = .transient
@@ -25,6 +26,7 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
         item.button?.imagePosition = .imageLeading
         monitor.onChange = { [weak self] in self?.updateStatusItem() }
         updates.onChange = { [weak self] in self?.updateStatusItem() }
+        language.onChange = { [weak self] in self?.updateStatusItem() }
         updateStatusItem()
         updates.scheduleAutomaticChecks()
         // During launch the menu bar window can be visible but still have a zero-height frame.
@@ -48,7 +50,7 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
         let count = monitor.builds.count
         let symbol = monitor.unavailable ? "exclamationmark.triangle" : "hammer.fill"
         let available = updates.updateTag != nil
-        let title = L10n.text(available ? "statusItem.withUpdate" : "statusItem.label", Int64(count))
+        let title = language.localization.text(available ? "statusItem.withUpdate" : "statusItem.label", Int64(count))
         let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         icon?.isTemplate = true
         item.button?.image = icon
@@ -125,10 +127,10 @@ final class Monitor {
 enum StopProblem {
     case identityChanged, failed(pid_t)
 
-    var message: String {
+    func message(in l10n: L10n) -> String {
         switch self {
-        case .identityChanged: return L10n.text("build.stop.identityChanged")
-        case .failed(let pid): return L10n.text("build.stop.failed", String(pid))
+        case .identityChanged: return l10n.text("build.stop.identityChanged")
+        case .failed(let pid): return l10n.text("build.stop.failed", String(pid))
         }
     }
 }

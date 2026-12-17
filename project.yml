@@ -10,12 +10,15 @@ settings:
     CODE_SIGN_STYLE: Manual
     GENERATE_INFOPLIST_FILE: YES
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: 1.0
+    MARKETING_VERSION: 0.1.0
 targets:
   XcodeBuildMonitor:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: LICENSE
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.apricityjin.XcodeBuildMonitor
@@ -30,6 +33,8 @@ targets:
     sources:
       - Sources/Core
       - Sources/Updates
+      - Sources/UI/Localization.swift
+      - Sources/Resources
       - Tests
     settings:
       base:

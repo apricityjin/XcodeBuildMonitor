@@ -4,25 +4,27 @@ import SwiftUI
 struct MonitorPanel: View {
     let monitor: Monitor
     let updates: Updates
+    let language: LanguagePreferences
+    private var l10n: L10n { language.localization }
     @State private var showingSettings = false
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
                 Label(
-                    L10n.text(showingSettings ? "panel.settings" : "panel.builds"),
+                    l10n.text(showingSettings ? "panel.settings" : "panel.builds"),
                     systemImage: showingSettings ? "gearshape" : "hammer.fill"
                 ).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !showingSettings, !monitor.builds.isEmpty {
-                    Text(L10n.text("panel.running", Int64(monitor.builds.count)))
+                    Text(l10n.text("panel.running", Int64(monitor.builds.count)))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 4)
 
-            if showingSettings { SettingsPanel(updates: updates) }
+            if showingSettings { SettingsPanel(updates: updates, language: language) }
             else { buildList }
 
             HStack {
@@ -34,15 +36,16 @@ struct MonitorPanel: View {
         }
         .padding(14)
         .frame(width: 386)
+        .environment(\.monitorLocalization, l10n)
     }
 
     @ViewBuilder private var buildList: some View {
         if monitor.builds.isEmpty {
             Group {
                 if monitor.unavailable {
-                    Label(L10n.text("monitor.scanFailed"), systemImage: "exclamationmark.triangle")
+                    Label(l10n.text("monitor.scanFailed"), systemImage: "exclamationmark.triangle")
                 } else {
-                    Label(L10n.text("monitor.empty"), systemImage: "checkmark.circle")
+                    Label(l10n.text("monitor.empty"), systemImage: "checkmark.circle")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -60,24 +63,24 @@ struct MonitorPanel: View {
         }
         if let warning = monitor.stopError {
             HStack {
-                Label(warning.message, systemImage: "exclamationmark.triangle")
+                Label(warning.message(in: l10n), systemImage: "exclamationmark.triangle")
                     .font(.callout)
                 Spacer()
-                PanelIconButton(label: L10n.text("action.dismiss"), symbol: "xmark", action: monitor.dismissError)
+                PanelIconButton(label: l10n.text("action.dismiss"), symbol: "xmark", action: monitor.dismissError)
             }.padding(.horizontal, 12).padding(.vertical, 6)
                 .floatingCard()
         }
         if let tag = updates.updateTag {
             Link(destination: ProjectInfo.releases) {
                 HStack {
-                    Text(L10n.text("update.banner", tag)).font(.callout)
+                    Text(l10n.text("update.banner", tag)).font(.callout)
                     Spacer()
                     Image(systemName: "tag").accessibilityHidden(true)
                 }
                 .padding(12)
                 .contentShape(Rectangle())
             }
-            .help(L10n.text("settings.openReleases"))
+            .help(l10n.text("settings.openReleases"))
             .floatingCard()
         }
     }
@@ -97,6 +100,7 @@ struct MonitorPanel: View {
 }
 
 private struct BuildRow: View {
+    @Environment(\.monitorLocalization) private var l10n
     let build: BuildSnapshot
     let now: Date
     let request: Date?
@@ -113,10 +117,10 @@ private struct BuildRow: View {
     }
 
     private var status: String {
-        if stopping { return L10n.text("build.waitingForExit") }
-        if retry { return L10n.text("build.stillRunning") }
-        if let stage = build.activity?.stage { return L10n.text("build.stage.\(stage.rawValue)") }
-        return L10n.text("build.action.\(build.process.action.rawValue)")
+        if stopping { return l10n.text("build.waitingForExit") }
+        if retry { return l10n.text("build.stillRunning") }
+        if let stage = build.activity?.stage { return l10n.text("build.stage.\(stage.rawValue)") }
+        return l10n.text("build.action.\(build.process.action.rawValue)")
     }
 
     private var resultSymbol: String? {
@@ -136,7 +140,7 @@ private struct BuildRow: View {
         let detail = [folder == job.title ? nil : folder, job.configuration]
             .compactMap { $0 }.joined(separator: " · ")
         let pid = String(job.id.pid)
-        let stopLabel = L10n.text(stopping ? "build.stop.wait" : retry ? "build.stop.retry" : "build.stop.label",
+        let stopLabel = l10n.text(stopping ? "build.stop.wait" : retry ? "build.stop.retry" : "build.stop.label",
                                   job.title, pid)
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
@@ -174,7 +178,7 @@ private struct BuildRow: View {
                 Text(status).font(.subheadline.weight(.medium)).lineLimit(1)
                 Spacer()
                 Text(elapsed).monospacedDigit().font(.subheadline)
-                    .accessibilityLabel(L10n.text("build.elapsed", elapsed))
+                    .accessibilityLabel(l10n.text("build.elapsed", elapsed))
             }
             HStack(spacing: 8) {
                 if let activity = build.activity {
@@ -182,9 +186,9 @@ private struct BuildRow: View {
                         Text(target).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 0)
-                    Text(L10n.text("build.stepCount", Int64(activity.steps))).monospacedDigit()
+                    Text(l10n.text("build.stepCount", Int64(activity.steps))).monospacedDigit()
                 } else {
-                    Text(L10n.text("build.noLog"))
+                    Text(l10n.text("build.noLog"))
                 }
             }.font(.caption).foregroundStyle(.secondary)
         }

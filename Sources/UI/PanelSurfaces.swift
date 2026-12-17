@@ -52,8 +52,9 @@ struct PanelIconButton: View {
 }
 
 struct ReleaseLinkIcon: View {
+    @Environment(\.monitorLocalization) private var l10n
     var body: some View {
-        let label = L10n.text("settings.openReleases")
+        let label = l10n.text("settings.openReleases")
         Link(destination: ProjectInfo.releases) {
             Label(label, systemImage: "tag")
                 .labelStyle(.iconOnly)
@@ -67,19 +68,20 @@ struct ReleaseLinkIcon: View {
 }
 
 struct PanelActions: View {
+    @Environment(\.monitorLocalization) private var l10n
     let showingSettings: Bool
     let toggleSettings: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             PanelIconButton(
-                label: L10n.text(showingSettings ? "action.showBuilds" : "panel.settings"),
+                label: l10n.text(showingSettings ? "action.showBuilds" : "panel.settings"),
                 symbol: showingSettings ? "chevron.backward" : "gearshape",
                 action: toggleSettings
             )
             .actionSurface()
 
-            PanelIconButton(label: L10n.text("action.quit"), symbol: "power", hint: L10n.text("help.quit")) {
+            PanelIconButton(label: l10n.text("action.quit"), symbol: "power", hint: l10n.text("help.quit")) {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("q")
