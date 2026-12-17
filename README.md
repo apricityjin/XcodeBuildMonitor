@@ -4,11 +4,13 @@
 
 ## 下载
 
-[下载 v0.2.1（Apple 芯片 DMG）](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.2.1/XcodeBuildMonitor-0.2.1-macos-arm64.dmg) · [SHA-256 校验文件](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.2.1/XcodeBuildMonitor-0.2.1-macos-arm64.dmg.sha256) · [发布说明](https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.2.1)
+[下载 v0.3.0（Apple 芯片 DMG）](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.3.0/XcodeBuildMonitor-0.3.0-macos-arm64.dmg) · [SHA-256 校验文件](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.3.0/XcodeBuildMonitor-0.3.0-macos-arm64.dmg.sha256) · [发布说明](https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.3.0)
 
 需要 Apple 芯片和 macOS 14 或更新版本。打开 DMG，将 App 拖到镜像里的「应用程序」。安装和运行无需 Xcode。
 
 点击菜单栏的锤子图标查看构建。匹配到 XcodeBuildMCP 日志时，面板会显示最近观察到的编译文件和编译任务数。设置支持跟随系统、简体中文和英语。
+
+历史按项目显示监控期间观察到的构建，可复制命令、查看用时和错误、删除失败记录。历史仅保存在本机 `~/.xbm/`；没有可核实的结果时显示「未知」。
 
 ## CLI 与 MCP
 
