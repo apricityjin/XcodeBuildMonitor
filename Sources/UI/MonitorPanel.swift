@@ -38,6 +38,11 @@ struct MonitorPanel: View {
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
         .environment(\.monitorLocalization, l10n)
+        .onChange(of: page) { _, destination in
+            if let page = DiagnosticEvent.Page(rawValue: destination.rawValue) {
+                Task { await DiagnosticLog.shared.record(.pageShown(page)) }
+            }
+        }
     }
 
     @ViewBuilder private var pageContent: some View {

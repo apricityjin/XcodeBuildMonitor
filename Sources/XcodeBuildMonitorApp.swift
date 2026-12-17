@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main @MainActor
-final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
+final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let monitor = Monitor()
@@ -17,6 +17,8 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await DiagnosticLog.shared.record(.appStarted) }
+        popover.delegate = self
         let content = NSHostingController(rootView: MonitorPanel(
             monitor: monitor, updates: updates, language: language,
             onSizeChange: { [weak self] size in
@@ -53,6 +55,14 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showPanel()
         return true
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        Task { await DiagnosticLog.shared.record(.panelOpened) }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        Task { await DiagnosticLog.shared.record(.panelClosed) }
     }
 
     private func updateStatusItem() {
@@ -108,6 +118,7 @@ final class Monitor {
     private(set) var unavailable = false
     private(set) var stopError: StopProblem?
     private(set) var now = Date()
+    @ObservationIgnored private var reportedAvailability = false
 
     init() {
         Task { [weak self] in
@@ -120,8 +131,18 @@ final class Monitor {
 
     private func sample() async {
         let before = (builds.count, unavailable)
+        let storageFailedBefore = historyStorageFailed
         defer {
             if before != (builds.count, unavailable) { onChange?() }
+            if !reportedAvailability || before.1 != unavailable {
+                let available = !unavailable
+                Task { await DiagnosticLog.shared.record(.monitorAvailable(available)) }
+            }
+            if !reportedAvailability || storageFailedBefore != historyStorageFailed {
+                let available = !historyStorageFailed
+                Task { await DiagnosticLog.shared.record(.historyStorageAvailable(available)) }
+            }
+            reportedAvailability = true
         }
         do {
             builds = try await scanner.sample()
@@ -139,7 +160,10 @@ final class Monitor {
 
     func deleteHistoryRecords(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
-        Task { saved = await scanner.deleteHistoryRecords(ids) }
+        Task {
+            saved = await scanner.deleteHistoryRecords(ids)
+            await DiagnosticLog.shared.record(.historyCleanup(count: ids.count, succeeded: !saved.storageFailed))
+        }
     }
 
     func stop(_ build: BuildSnapshot) {
@@ -148,7 +172,9 @@ final class Monitor {
             try ProcessTable.interrupt(build.id)
             stopping[build.id] = Date()
             stopError = nil
+            Task { await DiagnosticLog.shared.record(.buildStop(succeeded: true)) }
         } catch {
+            Task { await DiagnosticLog.shared.record(.buildStop(succeeded: false)) }
             stopError = (error as? POSIXError)?.code == .ESRCH
                 ? .identityChanged : .failed(build.id.pid)
         }
