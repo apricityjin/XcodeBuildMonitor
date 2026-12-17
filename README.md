@@ -13,8 +13,8 @@
 `xbm` 只能查询构建状态，不需要打开菜单栏 App。需要 macOS 14+ 和 Node.js 20+。0.1.0 发布后，任选一种方式安装 CLI：
 
 ```sh
-brew tap --custom-remote apricityjin/xbm https://github.com/apricityjin/XcodeBuildMonitor.git
-brew install apricityjin/xbm/xbm
+brew tap apricityjin/xcodebuildmonitor https://github.com/apricityjin/XcodeBuildMonitor.git
+brew install apricityjin/xcodebuildmonitor/xbm
 # 或
 npm install -g @apricityjin/xbm
 ```

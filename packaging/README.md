@@ -53,7 +53,7 @@ repository. For 0.1.0, the formula downloads the verified npm tarball from
 GitHub Releases. No separate tap repository is needed.
 
 ```sh
-brew tap --custom-remote apricityjin/xbm https://github.com/apricityjin/XcodeBuildMonitor.git
-brew install apricityjin/xbm/xbm
-brew test apricityjin/xbm/xbm
+brew tap apricityjin/xcodebuildmonitor https://github.com/apricityjin/XcodeBuildMonitor.git
+brew install apricityjin/xcodebuildmonitor/xbm
+brew test apricityjin/xcodebuildmonitor/xbm
 ```
