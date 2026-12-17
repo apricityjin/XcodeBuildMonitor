@@ -120,36 +120,36 @@
         }
       }
     },
+    "build.elapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elapsed time: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耗时 %@"
+          }
+        }
+      }
+    },
     "build.noLog": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No live log linked; elapsed time only"
+            "value": "Progress unknown"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未关联实时日志，仅显示耗时"
-          }
-        }
-      }
-    },
-    "build.recentActivity": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recent build activity"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近构建活动"
+            "value": "进度未知"
           }
         }
       }
@@ -596,23 +596,6 @@
         }
       }
     },
-    "panel.thisMac": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Mac"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机"
-          }
-        }
-      }
-    },
     "settings.autoCheck": {
       "extractionState": "manual",
       "localizations": {
@@ -755,7 +738,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About This Project"
+            "value": "Project"
           }
         },
         "zh-Hans": {
@@ -857,13 +840,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A new version is available. View GitHub Releases for details."
+            "value": "Update available."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有新版本可用。请前往 GitHub Releases 查看。"
+            "value": "有可用更新。"
           }
         }
       }
@@ -949,23 +932,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前版本高于最新公开版本。"
-          }
-        }
-      }
-    },
-    "update.notChecked": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No update check has run yet."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还未检查是否有新版本。"
           }
         }
       }

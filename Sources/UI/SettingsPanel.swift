@@ -7,28 +7,32 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle("settings.version")
-                LabeledContent(L10n.text("settings.currentVersion"),
-                               value: updates.currentVersion ?? L10n.text("settings.unknown"))
-                LabeledContent(L10n.text("settings.latestVersion"),
-                               value: updates.latestTag ?? L10n.text("settings.unknown"))
-                LabeledContent(L10n.text("settings.lastCheck"),
-                               value: updates.last?.checkedAt.formatted(date: .abbreviated, time: .shortened)
-                                   ?? L10n.text("settings.never"))
+                valueRow("settings.currentVersion", updates.currentVersion ?? L10n.text("settings.unknown"))
+                valueRow("settings.latestVersion", updates.latestTag ?? L10n.text("settings.unknown"))
+                valueRow("settings.lastCheck", updates.last?.checkedAt.formatted(date: .abbreviated, time: .shortened)
+                    ?? L10n.text("settings.never"))
                 Divider()
-                Toggle(L10n.text("settings.autoCheck"), isOn: Binding(
-                    get: { updates.automaticallyChecks },
-                    set: { updates.setAutomatic($0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .help(L10n.text("settings.autoCheckHelp"))
+
+                LabeledContent(L10n.text("settings.autoCheck")) {
+                    Toggle(L10n.text("settings.autoCheck"), isOn: Binding(
+                        get: { updates.automaticallyChecks },
+                        set: { updates.setAutomatic($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help(L10n.text("settings.autoCheckHelp"))
+                }
                 HStack(spacing: 8) {
+                    if updates.isChecking { ProgressView().controlSize(.small).accessibilityHidden(true) }
+                    if let status {
+                        Text(status).font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
                     Button(L10n.text("settings.checkNow")) { updates.checkNow() }
                         .disabled(updates.isChecking)
-                    if updates.isChecking { ProgressView().controlSize(.small) }
                 }
-                Text(status).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
@@ -39,6 +43,7 @@ struct SettingsPanel: View {
                 Link(L10n.text("settings.openReleases"), destination: ProjectInfo.releases)
             }
         }
+        .labeledContentStyle(TrailingValueStyle())
         .padding(16)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -47,7 +52,13 @@ struct SettingsPanel: View {
         Text(L10n.text(key)).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
     }
 
-    private var status: String {
+    private func valueRow(_ key: String, _ value: String) -> some View {
+        LabeledContent(L10n.text(key)) {
+            Text(value).multilineTextAlignment(.trailing)
+        }
+    }
+
+    private var status: String? {
         if updates.isChecking { return L10n.text("update.checking") }
         switch updates.last?.result {
         case .release:
@@ -58,7 +69,17 @@ struct SettingsPanel: View {
             case .cannotCompare, nil: return L10n.text("update.cannotCompare")
             }
         case .failed(let problem): return L10n.text("update.problem.\(problem.rawValue)")
-        case nil: return L10n.text("update.notChecked")
+        case nil: return nil
+        }
+    }
+}
+
+private struct TrailingValueStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            configuration.label
+            Spacer(minLength: 0)
+            configuration.content
         }
     }
 }
