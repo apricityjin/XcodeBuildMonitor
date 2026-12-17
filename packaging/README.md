@@ -48,13 +48,12 @@ ruby "$ROOT/packaging/homebrew/render.rb" "$TARBALL" "$ROOT/.build/release/tap"
 ruby -c "$ROOT/.build/release/tap/Formula/xbm.rb"
 ```
 
-The formula pins the versioned npm URL and the SHA-256 of its exact bytes.
-It installs the bundled CLI without Xcode or another npm resolution. Verify
-the registry download has the same digest before putting the rendered formula
-in the owner's tap. Then use:
+Check the archive URL and SHA-256 before updating `Formula/xbm.rb` in this
+repository. For 0.1.0, the formula downloads the verified npm tarball from
+GitHub Releases. No separate tap repository is needed.
 
 ```sh
-brew install <owner>/<tap>/xbm
-brew test <owner>/<tap>/xbm
-xbm --version
+brew tap --custom-remote apricityjin/xbm https://github.com/apricityjin/XcodeBuildMonitor.git
+brew install apricityjin/xbm/xbm
+brew test apricityjin/xbm/xbm
 ```
