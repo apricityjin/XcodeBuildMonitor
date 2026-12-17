@@ -1,0 +1,89 @@
+import AppKit
+import SwiftUI
+
+// Let the native NSPopover supply Liquid Glass on newer macOS and the system
+// frosted background on older releases. Use semantic fills, not nested materials.
+private struct PanelSurface<S: InsettableShape>: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let shape: S
+    let raised: Bool
+
+    func body(content: Content) -> some View {
+        let solid = reduceTransparency || contrast == .increased
+        content.background {
+            shape.fill(Color(nsColor: .controlBackgroundColor).opacity(solid ? 1 : 0.82))
+                .shadow(color: .black.opacity(raised && !solid ? 0.12 : 0), radius: 5, y: 2)
+        }
+        .overlay {
+            if solid { shape.strokeBorder(Color(nsColor: .separatorColor)).allowsHitTesting(false) }
+        }
+    }
+}
+
+extension View {
+    func floatingCard() -> some View {
+        modifier(PanelSurface(shape: RoundedRectangle(cornerRadius: 16), raised: true))
+    }
+
+    fileprivate func actionSurface() -> some View {
+        modifier(PanelSurface(shape: Circle(), raised: false))
+    }
+}
+
+struct PanelIconButton: View {
+    let label: String
+    let symbol: String
+    var hint: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(label, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(hint ?? label)
+        .accessibilityLabel(label)
+    }
+}
+
+struct ReleaseLinkIcon: View {
+    var body: some View {
+        let label = L10n.text("settings.openReleases")
+        Link(destination: ProjectInfo.releases) {
+            Label(label, systemImage: "tag")
+                .labelStyle(.iconOnly)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+struct PanelActions: View {
+    let showingSettings: Bool
+    let toggleSettings: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            PanelIconButton(
+                label: L10n.text(showingSettings ? "action.showBuilds" : "panel.settings"),
+                symbol: showingSettings ? "chevron.backward" : "gearshape",
+                action: toggleSettings
+            )
+            .actionSurface()
+
+            PanelIconButton(label: L10n.text("action.quit"), symbol: "power", hint: L10n.text("help.quit")) {
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("q")
+            .actionSurface()
+        }
+    }
+}

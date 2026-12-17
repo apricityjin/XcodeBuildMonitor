@@ -1,6 +1,6 @@
 # Xcode Build Monitor
 
-macOS 菜单栏工具，用来查看由 Agent、XcodeBuildMCP 或终端在本机启动的 `xcodebuild` 任务。点击菜单栏的锤子图标查看各个构建，点对应行的「停止」即可请求中断该构建。退出监控不会取消构建。
+macOS 菜单栏工具，用来查看由 Agent、XcodeBuildMCP 或终端在本机启动的 `xcodebuild` 任务。点击菜单栏的锤子图标查看各个构建，把指针停在图标按钮上可查看说明。点构建行右侧的红色方形可请求中断该构建；退出监控不会取消构建。原生菜单面板随系统使用 Liquid Glass（macOS 26 及以上）或系统毛玻璃（macOS 14–15），内容卡片不再叠加模糊。
 
 ## 运行
 

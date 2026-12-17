@@ -4,7 +4,7 @@ struct SettingsPanel: View {
     let updates: Updates
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle("settings.version")
                 valueRow("settings.currentVersion", updates.currentVersion ?? L10n.text("settings.unknown"))
@@ -30,21 +30,25 @@ struct SettingsPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
-                    Button(L10n.text("settings.checkNow")) { updates.checkNow() }
-                        .disabled(updates.isChecking)
+                    PanelIconButton(label: L10n.text("settings.checkNow"), symbol: "arrow.clockwise") {
+                        updates.checkNow()
+                    }
+                    .disabled(updates.isChecking)
                 }
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
+            }.padding(12).floatingCard()
+            VStack(alignment: .leading, spacing: 8) {
                 sectionTitle("settings.project")
                 LabeledContent(L10n.text("settings.repository")) {
-                    Link(ProjectInfo.slug, destination: ProjectInfo.repository)
+                    HStack(spacing: 6) {
+                        Link(ProjectInfo.slug, destination: ProjectInfo.repository)
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(ProjectInfo.slug)
+                        ReleaseLinkIcon()
+                    }
                 }
-                Link(L10n.text("settings.openReleases"), destination: ProjectInfo.releases)
-            }
+            }.padding(12).floatingCard()
         }
         .labeledContentStyle(TrailingValueStyle())
-        .padding(16)
         .fixedSize(horizontal: false, vertical: true)
     }
 

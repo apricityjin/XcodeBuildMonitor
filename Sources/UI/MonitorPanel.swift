@@ -7,7 +7,7 @@ struct MonitorPanel: View {
     @State private var showingSettings = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 10) {
             HStack {
                 Label(
                     L10n.text(showingSettings ? "panel.settings" : "panel.builds"),
@@ -20,27 +20,19 @@ struct MonitorPanel: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(16)
-            Divider()
+            .padding(.horizontal, 4)
 
             if showingSettings { SettingsPanel(updates: updates) }
             else { buildList }
 
-            Divider()
             HStack {
                 Spacer()
-                let settingsLabel = L10n.text(showingSettings ? "action.showBuilds" : "panel.settings")
-                Button(settingsLabel, systemImage: showingSettings ? "chevron.backward" : "gearshape") {
-                    showingSettings.toggle()
-                }
-                .labelStyle(.iconOnly)
-                .help(settingsLabel)
-                .accessibilityLabel(settingsLabel)
-                Button(L10n.text("action.quit")) { NSApp.terminate(nil) }
-                    .keyboardShortcut("q")
-                    .help(L10n.text("help.quit"))
-            }.padding(.horizontal, 16).padding(.vertical, 10)
+                PanelActions(showingSettings: showingSettings) { showingSettings.toggle() }
+            }
+            .padding(.horizontal, 3)
+            .padding(.top, 2)
         }
+        .padding(14)
         .frame(width: 386)
     }
 
@@ -50,14 +42,17 @@ struct MonitorPanel: View {
                 if monitor.unavailable {
                     Label(L10n.text("monitor.scanFailed"), systemImage: "exclamationmark.triangle")
                 } else {
-                    Text(L10n.text("monitor.empty")).foregroundStyle(.secondary)
+                    Label(L10n.text("monitor.empty"), systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
                 }
             }
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, minHeight: 100)
-            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 86)
+            .padding(.horizontal, 12)
+            .floatingCard()
         } else if monitor.builds.count > 4 {
             ScrollView { buildRows }
+                .contentMargins(4, for: .scrollContent)
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: 400)
         } else {
@@ -68,31 +63,34 @@ struct MonitorPanel: View {
                 Label(warning.message, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                 Spacer()
-                Button(L10n.text("action.dismiss"), systemImage: "xmark", action: monitor.dismissError)
-                    .labelStyle(.iconOnly)
-                    .help(L10n.text("action.dismiss"))
-            }.padding(.horizontal, 16).padding(.vertical, 8)
+                PanelIconButton(label: L10n.text("action.dismiss"), symbol: "xmark", action: monitor.dismissError)
+            }.padding(.horizontal, 12).padding(.vertical, 6)
+                .floatingCard()
         }
         if let tag = updates.updateTag {
-            Divider()
             Link(destination: ProjectInfo.releases) {
-                Label(L10n.text("update.banner", tag), systemImage: "arrow.up.right.circle")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Text(L10n.text("update.banner", tag)).font(.callout)
+                    Spacer()
+                    Image(systemName: "tag").accessibilityHidden(true)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
             .help(L10n.text("settings.openReleases"))
+            .floatingCard()
         }
     }
 
     private var buildRows: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             ForEach(monitor.builds) { build in
-                if build.id != monitor.builds.first?.id { Divider().padding(.horizontal, 16) }
                 BuildRow(build: build, now: monitor.now, request: monitor.stopping[build.id]) {
                     monitor.stop(build)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .floatingCard()
             }
         }
     }
@@ -158,9 +156,9 @@ private struct BuildRow: View {
                 Button(role: .destructive, action: stop) {
                     Label(stopLabel, systemImage: "stop.fill")
                         .labelStyle(.iconOnly)
-                        .font(.body.weight(.semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color(nsColor: stopping ? .secondaryLabelColor : .systemRed))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 30, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
