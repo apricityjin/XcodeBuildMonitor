@@ -32,9 +32,9 @@ App 图标的矢量绘制源码在 `scripts/generate-app-icon.swift`。改图后
 
 ## 版本更新与语言
 
-菜单栏底部的「设置」可查看当前版本、最近一次检查、最新公开版本和 GitHub Releases。自动检查默认开启，只读取公开 Release 元数据，在启动和定时检查时按 24 小时间隔限制请求；也可关闭自动检查或手动点击「立即检查」。关闭自动检查不影响构建监控。对于私人仓库或未发布正式 Release 的仓库，界面会报告未找到公开版本，不会判断本机已是最新。监控工具不会下载、替换或安装更新。
+菜单栏底部的「设置」可查看当前版本、最近一次检查、最新公开版本和 GitHub Releases。自动检查默认开启，用匿名 HEAD 读取 GitHub 最新公开 Release 的重定向，不访问 REST API 或读取页面内容，在启动和定时检查时按 24 小时间隔限制请求；也可关闭自动检查或手动点击「立即检查」。关闭自动检查不影响构建监控。对于私人仓库或未发布正式 Release 的仓库，界面会报告未找到公开版本，不会判断本机已是最新。检查失败时会保留上次确认的公开版本，同时显示本次失败和时间。监控工具不会下载、替换或安装更新。
 
-发布正式 GitHub Release 时，需用和打包版本一致的标签。例如 `MARKETING_VERSION=0.1.0`（打包后为 `CFBundleShortVersionString`）对应标签 `v0.1.0`。草稿和预发行版本不会作为可用更新提示。检查行为见 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。
+发布正式 GitHub Release 时，需用和打包版本一致的标签。例如 `MARKETING_VERSION=0.1.0`（打包后为 `CFBundleShortVersionString`）对应标签 `v0.1.0`。草稿和预发行版本不会作为可用更新提示。检查行为见 [GitHub 最新 Release 链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)。
 
 「设置 → 语言」可选择跟随系统、简体中文或 English，立即生效，不修改 macOS 的语言偏好。跟随系统时，未支持的语言默认使用英语。欢迎参考 [本地化贡献指南](../CONTRIBUTING.md) 添加翻译。
 

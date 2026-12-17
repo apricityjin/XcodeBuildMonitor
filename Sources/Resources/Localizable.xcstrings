@@ -783,6 +783,23 @@
         }
       }
     },
+    "settings.lastKnownVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last known public release"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次确认的公开版本"
+          }
+        }
+      }
+    },
     "settings.latestVersion": {
       "extractionState": "manual",
       "localizations": {

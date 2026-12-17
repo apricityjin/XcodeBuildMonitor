@@ -10,6 +10,7 @@ final class Updates {
     struct Record: Codable, Equatable {
         let checkedAt: Date
         let result: ReleaseCheck
+        var previousSuccessfulTag: String? = nil
     }
 
     private static let automaticKey = "automaticallyChecksForUpdates"
@@ -27,12 +28,12 @@ final class Updates {
     let currentVersion: String?
 
     var latestTag: String? {
-        guard case .release(let tag) = last?.result else { return nil }
-        return tag
+        if case .release(let tag) = last?.result { return tag }
+        return last?.previousSuccessfulTag
     }
 
     var relation: Relation? {
-        guard let latestTag else { return nil }
+        guard case .release(let latestTag) = last?.result else { return nil }
         guard let currentVersion, let installed = ReleaseVersion(currentVersion), let latest = ReleaseVersion(latestTag)
         else { return .cannotCompare }
         if latest > installed { return .newerRelease }
@@ -106,7 +107,8 @@ final class Updates {
             guard !Task.isCancelled else { return }
             let result = await load()
             guard !Task.isCancelled, let self else { return }
-            let record = Record(checkedAt: now(), result: result)
+            var record = Record(checkedAt: now(), result: result)
+            if case .failed = result { record.previousSuccessfulTag = latestTag }
             last = record
             if let data = try? JSONEncoder().encode(record) {
                 defaults.set(data, forKey: Self.recordKey)

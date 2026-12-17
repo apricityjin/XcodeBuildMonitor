@@ -21,37 +21,73 @@ final class UpdatesTests: XCTestCase {
     }
 
     func testAnonymousLatestReleaseRequest() async {
-        let latest = GitHubReleaseClient { request in
-            XCTAssertEqual(request.url, ProjectInfo.latestReleaseAPI)
-            XCTAssertEqual(request.httpMethod, "GET")
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
-            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
-            XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
-            return Self.reply(request, code: 200,
-                              body: #"{"tag_name":"v1.10.0","prerelease":false,"draft":false,"html_url":"https://example.invalid"}"#)
+        for (location, tag) in [
+            ("https://github.com/\(ProjectInfo.slug)/releases/tag/v1.10.0", "v1.10.0"),
+            ("/\(ProjectInfo.slug)/releases/tag/v1.12.0%2Bmac.1", "v1.12.0+mac.1")
+        ] {
+            let latest = GitHubReleaseClient { request in
+                XCTAssertEqual(request.url?.absoluteString, "https://github.com/apricityjin/XcodeBuildMonitor/releases/latest")
+                XCTAssertEqual(request.httpMethod, "HEAD")
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+                XCTAssertNil(request.value(forHTTPHeaderField: "X-GitHub-Api-Version"))
+                return Self.reply(request, code: 302, headers: ["Location": location])
+            }
+            let result = await latest.latest()
+            XCTAssertEqual(result, .release(tag: tag))
         }
-        let result = await latest.latest()
-        XCTAssertEqual(result, .release(tag: "v1.10.0"))
-        XCTAssertEqual(ProjectInfo.releases.absoluteString, "https://github.com/apricityjin/XcodeBuildMonitor/releases")
+    }
+
+    func testRedirectsCannotChangeHostRepositoryOrEndpoint() async {
+        let path = "/\(ProjectInfo.slug)/releases/tag/v2.0.0"
+        for location in [
+            "https://github.com.evil.invalid" + path,
+            "https://github.com@evil.invalid" + path,
+            "https://user@github.com" + path,
+            "https://github.com:443" + path,
+            "http://github.com" + path,
+            "//github.com" + path,
+            "https://github.com/other/XcodeBuildMonitor/releases/tag/v2.0.0",
+            "/\(ProjectInfo.slug)-fork/releases/tag/v2.0.0",
+            "/\(ProjectInfo.slug)/releases/latest",
+            "/\(ProjectInfo.slug)/releases/download/v2.0.0",
+            "/login",
+            path + "?bad=1",
+            path + "#bad"
+        ] {
+            let client = GitHubReleaseClient { Self.reply($0, code: 302, headers: ["Location": location]) }
+            let result = await client.latest()
+            XCTAssertEqual(result, .failed(.invalidResponse), location)
+        }
+        let expected = "https://github.com" + path
+        let followed = GitHubReleaseClient { _ in
+            HTTPURLResponse(url: URL(string: expected)!, statusCode: 302, httpVersion: "HTTP/1.1",
+                            headerFields: ["Location": expected])!
+        }
+        let result = await followed.latest()
+        XCTAssertEqual(result, .failed(.invalidResponse), "The response must be from the initial HEAD, not a followed URL")
     }
 
     func testResponseFailuresDoNotPretendToBeLatest() async {
-        let cases: [(Int, [String: String], String, ReleaseProblem)] = [
-            (404, [:], "", .noPublicRelease),
-            (403, [:], "", .noPublicRelease),
-            (403, ["X-RateLimit-Remaining": "0"], "", .rateLimited),
-            (429, [:], "", .rateLimited),
-            (503, [:], "", .invalidResponse),
-            (200, [:], "bad JSON", .invalidResponse),
-            (200, [:], #"{"tag_name":"unstable","prerelease":false,"draft":false}"#, .invalidTag),
-            (200, [:], #"{"tag_name":"v2.0.0-rc.1","prerelease":false,"draft":false}"#, .invalidTag),
-            (200, [:], #"{"tag_name":"v2.0.0","prerelease":true,"draft":false}"#, .invalidResponse),
-            (200, [:], #"{"tag_name":"v2.0.0","prerelease":false,"draft":true}"#, .invalidResponse)
+        let tagPrefix = "/\(ProjectInfo.slug)/releases/tag/"
+        let cases: [(Int, [String: String], ReleaseProblem)] = [
+            (404, [:], .noPublicRelease),
+            (403, [:], .invalidResponse),
+            (403, ["X-RateLimit-Remaining": "0"], .rateLimited),
+            (403, ["Retry-After": "60"], .rateLimited),
+            (429, [:], .rateLimited),
+            (503, [:], .invalidResponse),
+            (200, ["Location": tagPrefix + "v2.0.0"], .invalidResponse),
+            (302, [:], .invalidResponse),
+            (302, ["Location": tagPrefix + "unstable"], .invalidTag),
+            (302, ["Location": tagPrefix + "v2.0.0-rc.1"], .invalidTag),
+            (302, ["Location": tagPrefix + "v2.0.0%2Fextra"], .invalidTag),
+            (302, ["Location": tagPrefix + "v2.0.0/extra"], .invalidTag)
         ]
-        for (code, headers, body, expected) in cases {
-            let client = GitHubReleaseClient { Self.reply($0, code: code, headers: headers, body: body) }
+        for (code, headers, expected) in cases {
+            let client = GitHubReleaseClient { Self.reply($0, code: code, headers: headers) }
             let result = await client.latest()
-            XCTAssertEqual(result, .failed(expected))
+            XCTAssertEqual(result, .failed(expected), "\(code) \(headers)")
         }
         let client = GitHubReleaseClient { _ in throw URLError(.notConnectedToInternet) }
         let result = await client.latest()
@@ -132,10 +168,53 @@ final class UpdatesTests: XCTestCase {
         XCTAssertNil(updates.checkAutomaticallyIfDue())
     }
 
-    private static func reply(_ request: URLRequest, code: Int, headers: [String: String] = [:],
-                              body: String) -> (Data, URLResponse) {
-        (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: code,
-                                         httpVersion: "HTTP/1.1", headerFields: headers)!)
+    @MainActor
+    func testLastKnownReleaseSurvivesFailedCheckAndRelaunch() async throws {
+        struct LegacyRecord: Encodable {
+            let checkedAt: Date
+            let result: ReleaseCheck
+        }
+
+        let suite = "XcodeBuildMonitor.test.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clock = FakeClock()
+        let old = LegacyRecord(checkedAt: clock.time, result: .release(tag: "v1.1.0"))
+        defaults.set(try JSONEncoder().encode(old), forKey: "lastGitHubReleaseCheck")
+
+        let updates = Updates(defaults: defaults, currentVersion: "1.0", now: { clock.time }, fetch: {
+            .failed(.rateLimited)
+        })
+        XCTAssertEqual(updates.last?.checkedAt, old.checkedAt)
+        XCTAssertEqual(updates.latestTag, "v1.1.0")
+        XCTAssertEqual(updates.updateTag, "v1.1.0")
+        XCTAssertNil(updates.checkAutomaticallyIfDue())
+
+        clock.time.addTimeInterval(25)
+        let failed = try XCTUnwrap(updates.checkNow())
+        await failed.value
+        XCTAssertEqual(updates.last?.checkedAt, clock.time)
+        XCTAssertEqual(updates.last?.result, .failed(.rateLimited))
+        XCTAssertEqual(updates.latestTag, "v1.1.0")
+        XCTAssertNil(updates.relation)
+        XCTAssertNil(updates.updateTag)
+
+        let reloaded = Updates(defaults: defaults, currentVersion: "1.0", now: { clock.time }, fetch: {
+            .release(tag: "v1.2.0")
+        })
+        XCTAssertEqual(reloaded.last, updates.last)
+        XCTAssertEqual(reloaded.latestTag, "v1.1.0")
+        XCTAssertNil(reloaded.checkAutomaticallyIfDue())
+        clock.time.addTimeInterval(25)
+        let recovered = try XCTUnwrap(reloaded.checkNow())
+        await recovered.value
+        XCTAssertEqual(reloaded.last?.checkedAt, clock.time)
+        XCTAssertEqual(reloaded.latestTag, "v1.2.0")
+        XCTAssertEqual(reloaded.updateTag, "v1.2.0")
+    }
+
+    private static func reply(_ request: URLRequest, code: Int, headers: [String: String] = [:]) -> URLResponse {
+        HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: "HTTP/1.1", headerFields: headers)!
     }
 }
 
