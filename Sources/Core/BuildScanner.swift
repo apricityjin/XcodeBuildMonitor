@@ -7,9 +7,13 @@ struct BuildSnapshot: Identifiable, Sendable {
 }
 
 actor BuildScanner {
+    private let reportsSourceFiles: Bool
     private var cursors: [ProcessIdentity: LogCursor] = [:]
-
     private var retired: [LogID: Date] = [:]
+
+    init(reportsSourceFiles: Bool = false) {
+        self.reportsSourceFiles = reportsSourceFiles
+    }
 
     // The app's unscoped path retains its prior candidate and cancellation behavior.
     func sample() throws -> [BuildSnapshot] {
@@ -41,7 +45,7 @@ actor BuildScanner {
             matches[job.id] = logs[job.parent, default: []].filter { !used.contains($0.id) && $0.matches(job) }
         }
         for (key, log) in Self.uniqueMatches(matches) {
-            cursors[key] = LogCursor(log: log)
+            cursors[key] = LogCursor(log: log, reportsSourceFiles: reportsSourceFiles)
         }
         return jobs.map { job in
             do { try cursors[job.id]?.poll() } catch { cursors[job.id] = nil }

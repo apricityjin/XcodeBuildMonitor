@@ -120,8 +120,12 @@ struct Activity: Equatable, Sendable {
     var stage: BuildStage?
     var target: String?
     var steps = 0
+    #if !XBM_READ_ONLY
+    private(set) var compileTasks = 0
+    private(set) var latestCompiledFile: String?
+    #endif
 
-    mutating func consume(_ text: String) {
+    mutating func consume(_ text: String, reportsSourceFiles: Bool = false) {
         for line in text.split(separator: "\n") where !line.hasPrefix(" ") && !line.hasPrefix("\t") {
             let task = line.prefix(while: { $0 != " " })
             let stage: BuildStage
@@ -155,14 +159,95 @@ struct Activity: Equatable, Sendable {
                 target = String(line[start..<end].prefix(96))
             }
             steps += 1
+            #if !XBM_READ_ONLY
+            if reportsSourceFiles, let file = CompileHeadline.basename(task, in: line) {
+                compileTasks += 1
+                latestCompiledFile = file
+            }
+            #endif
         }
     }
 }
 
+#if !XBM_READ_ONLY
+/// Only top-level compiler records that actually name a source file are counted.
+/// In a Swift batch, the last listed source is representative, not a claim about execution order.
+private enum CompileHeadline {
+    private static let clangExtensions: Set<String> = ["c", "cc", "cp", "cpp", "cxx", "m", "mm", "s"]
+
+    static func basename(_ tool: Substring, in line: Substring) -> String? {
+        switch tool {
+        case "CompileC":
+            let words = leadingWords(line, limit: 4)
+            guard words.count == 4, words[3] == "normal" else { return nil }
+            return sourceName(words[2], extensions: clangExtensions)
+        case "SwiftCompile", "CompileSwift":
+            let end = line.range(of: " (in target '", options: .backwards)?.lowerBound ?? line.endIndex
+            let fields = line[..<end].split(separator: " ", maxSplits: 3)
+            guard fields.count == 4, fields[1] == "normal" else { return nil }
+            let summary = fields[3].replacingOccurrences(of: "\\ ", with: " ")
+            guard summary.hasPrefix("Compiling ") else { return nil }
+            var last: String?
+            for part in String(summary.dropFirst("Compiling ".count)).components(separatedBy: ", ") {
+                var path = part.trimmingCharacters(in: .whitespaces)
+                if path.hasPrefix("\""), path.hasSuffix("\""), path.count >= 2 {
+                    path = String(path.dropFirst().dropLast())
+                }
+                guard !path.contains(","), let name = sourceName(path, extensions: ["swift"]) else { return nil }
+                last = name
+            }
+            return last
+        default:
+            return nil
+        }
+    }
+
+    private static func sourceName(_ path: String, extensions: Set<String>) -> String? {
+        guard !path.hasPrefix("-"),
+              let last = path.split(separator: "/", omittingEmptySubsequences: false).last,
+              let dot = last.lastIndex(of: "."), dot != last.startIndex,
+              extensions.contains(last[last.index(after: dot)...].lowercased()),
+              !last.contains("\""), !last.contains("\\"),
+              !last.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        else { return nil }
+        return String(last)
+    }
+
+    // This decodes only the first few printed arguments, including Xcode's
+    // backslash-escaped spaces. It never interprets or executes a shell command.
+    private static func leadingWords(_ line: Substring, limit: Int) -> [String] {
+        var words: [String] = []
+        var word = ""
+        var quote: Character?
+        var escaped = false
+        for char in line {
+            if escaped { word.append(char); escaped = false }
+            else if char == "\\" && quote != "'" { escaped = true }
+            else if let current = quote {
+                if char == current { quote = nil }
+                else { word.append(char) }
+            } else if char == "\"" || char == "'" { quote = char }
+            else if char.isWhitespace {
+                if !word.isEmpty { words.append(word); word = "" }
+                if words.count == limit { return words }
+            } else { word.append(char) }
+        }
+        if !escaped, quote == nil, !word.isEmpty { words.append(word) }
+        return words
+    }
+}
+#endif
+
 struct LogCursor: Sendable {
     let log: BuildLog
+    private let reportsSourceFiles: Bool
     private(set) var offset: UInt64 = 0
     private(set) var activity = Activity()
+
+    init(log: BuildLog, reportsSourceFiles: Bool = false) {
+        self.log = log
+        self.reportsSourceFiles = reportsSourceFiles
+    }
 
     /// Stay near live output even when attaching to a large build; count only observed steps.
     mutating func poll() throws {
@@ -176,7 +261,7 @@ struct LogCursor: Sendable {
               let end = data.lastIndex(of: 10) else { return }
         let complete = data[...end]
         let lines = start == offset ? complete : complete.drop(while: { $0 != 10 })
-        activity.consume(String(decoding: lines, as: UTF8.self))
+        activity.consume(String(decoding: lines, as: UTF8.self), reportsSourceFiles: reportsSourceFiles)
         offset = start + UInt64(complete.count)
     }
 }

@@ -180,13 +180,23 @@ private struct BuildRow: View {
                 Text(elapsed).monospacedDigit().font(.subheadline)
                     .accessibilityLabel(l10n.text("build.elapsed", elapsed))
             }
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 if let activity = build.activity {
-                    if let target = activity.target, target != job.title {
-                        Text(target).lineLimit(1).truncationMode(.middle)
+                    if let file = activity.latestCompiledFile {
+                        let label = l10n.text("build.latestCompiledFile", file)
+                        Text(label).lineLimit(1).truncationMode(.middle).help(label)
                     }
-                    Spacer(minLength: 0)
-                    Text(l10n.text("build.stepCount", Int64(activity.steps))).monospacedDigit()
+                    HStack(spacing: 8) {
+                        if let target = activity.target, target != job.title {
+                            Text(target).lineLimit(1).truncationMode(.middle)
+                        }
+                        if activity.compileTasks > 0 {
+                            Spacer(minLength: 0)
+                            Text(l10n.text("build.compileTasks", Int64(activity.compileTasks)))
+                                .monospacedDigit()
+                                .help(l10n.text("build.compileTasksHelp"))
+                        }
+                    }
                 } else {
                     Text(l10n.text("build.noLog"))
                 }

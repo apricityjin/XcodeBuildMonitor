@@ -82,19 +82,105 @@ final class MonitorTests: XCTestCase {
         var info = stat()
         XCTAssertEqual(stat(url.path, &info), 0)
         let id = LogID(device: info.st_dev, inode: info.st_ino)
-        var cursor = LogCursor(log: BuildLog(id: id, path: url.path, created: Date()))
+        var cursor = LogCursor(log: BuildLog(id: id, path: url.path, created: Date()), reportsSourceFiles: true)
         try cursor.poll()
         try cursor.poll()
         XCTAssertEqual(cursor.activity.steps, 1)
         XCTAssertEqual(cursor.activity.target, "A")
+        XCTAssertNil(cursor.activity.latestCompiledFile)
+        XCTAssertEqual(cursor.activity.compileTasks, 0)
         let handle = try FileHandle(forWritingTo: url)
         try handle.seekToEnd()
-        try handle.write(contentsOf: Data("C output (in target 'B' from project 'Demo')\n".utf8))
+        try handle.write(contentsOf: Data("C Out/B.o Src/B.m normal arm64 objective-c (in target 'B' from project 'Demo')\n".utf8))
         try handle.close()
         try cursor.poll()
         XCTAssertEqual(cursor.activity.steps, 2)
         XCTAssertEqual(cursor.activity.stage, .compiling)
         XCTAssertEqual(cursor.activity.target, "B")
+        XCTAssertEqual(cursor.activity.latestCompiledFile, "B.m")
+        XCTAssertEqual(cursor.activity.compileTasks, 1)
+    }
+
+    func testAppCountsOnlyNamedCompilerRecordsAcrossTargets() {
+        let log = #"""
+        CompileC "derived dir/First.o" "/fixture/Obj C/First View.mm" normal arm64 objective-c++ (in target 'UI' from project 'Demo')
+        PhaseScriptExecution Build Data (in target 'Scripts' from project 'Demo')
+        CompileC derived/Second.o /fixture/With\ Spaces/Second\ Model.m normal arm64 objective-c (in target 'Model' from project 'Demo')
+        CodeSign result (in target 'Signing' from project 'Demo')
+        """#
+        var app = Activity()
+        app.consume(log, reportsSourceFiles: true)
+        XCTAssertEqual(app.latestCompiledFile, "Second Model.m")
+        XCTAssertEqual(app.compileTasks, 2)
+        XCTAssertEqual(app.steps, 4)
+        XCTAssertEqual(app.target, "Signing")
+        XCTAssertEqual(app.stage, .signingAndValidating)
+
+        var cli = Activity()
+        cli.consume(log)
+        XCTAssertEqual(cli.steps, app.steps)
+        XCTAssertEqual(cli.stage, app.stage)
+        XCTAssertNil(cli.latestCompiledFile)
+        XCTAssertEqual(cli.compileTasks, 0)
+    }
+
+    func testSwiftHeadlineReportsOneBatchAndSkipsUnnamedChildren() {
+        var activity = Activity()
+        activity.consume(#"""
+        SwiftCompile normal arm64 Compiling\ First.swift,\ /fixture/Swift\ Sources/Last\ View.swift (in target 'Features' from project 'Demo')
+        SwiftCompile normal arm64 (in target 'Features' from project 'Demo')
+        SwiftEmitModule normal arm64 Emitting\ module\ for\ Demo (in target 'Features' from project 'Demo')
+          SwiftCompile normal arm64 Compiling\ NotAHeadline.swift (in target 'Demo' from project 'Demo')
+        SwiftCompile normal arm64 Compiling\ /fixture/Unreadable.o (in target 'Other' from project 'Demo')
+        CompileC derived/NotASource.o /fixture/CompiledObject.o normal arm64 objective-c (in target 'Other' from project 'Demo')
+        """#, reportsSourceFiles: true)
+        XCTAssertEqual(activity.latestCompiledFile, "Last View.swift")
+        XCTAssertEqual(activity.compileTasks, 1)
+        XCTAssertEqual(activity.stage, .compiling)
+
+        activity.consume(#"CompileSwift normal arm64 Compiling "/a fixture/Quoted File.swift" (in target 'Package' from project 'Demo')"#,
+                         reportsSourceFiles: true)
+        XCTAssertEqual(activity.latestCompiledFile, "Quoted File.swift")
+        XCTAssertEqual(activity.compileTasks, 2)
+    }
+
+    func testAssemblyAndNoFileRecordsAreNotConfusedWithOutputFiles() {
+        var activity = Activity()
+        activity.consume("""
+        SwiftCompile normal arm64 (in target 'Swift' from project 'Demo')
+        CompileC Build/Artifact.o Build/Artifact.o normal arm64 objective-c (in target 'C' from project 'Demo')
+        ProcessPCH Build/Prefix.pch (in target 'C' from project 'Demo')
+        """, reportsSourceFiles: true)
+        XCTAssertEqual(activity.compileTasks, 0)
+        XCTAssertNil(activity.latestCompiledFile)
+        XCTAssertEqual(activity.stage, .compiling)
+
+        activity.consume("CompileC Build/Start.o Src/Start.S normal arm64 assembler (in target 'C' from project 'Demo')",
+                         reportsSourceFiles: true)
+        XCTAssertEqual(activity.compileTasks, 1)
+        XCTAssertEqual(activity.latestCompiledFile, "Start.S")
+    }
+
+    func testSourceProgressSkipsPartialFirstLineOfBoundedTail() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let history = "CompileC Out/Old.o Src/Old.m normal arm64 objective-c\nleading bytes "
+        let tail = "CompileC Out/False.o Src/False.m normal arm64 objective-c\n"
+            + "CompileC Out/Latest.o Src/Latest.m normal arm64 objective-c\n"
+        var data = Data(history.utf8)
+        data.append(contentsOf: tail.utf8)
+        data.append(Data(repeating: 32, count: 1_048_576 - tail.utf8.count - 1))
+        data.append(10)
+        try data.write(to: url)
+        var info = stat()
+        XCTAssertEqual(stat(url.path, &info), 0)
+        var cursor = LogCursor(log: BuildLog(id: LogID(device: info.st_dev, inode: info.st_ino),
+                                             path: url.path, created: Date()), reportsSourceFiles: true)
+        try cursor.poll()
+        XCTAssertEqual(cursor.activity.latestCompiledFile, "Latest.m")
+        XCTAssertEqual(cursor.activity.compileTasks, 1)
+        try cursor.poll()
+        XCTAssertEqual(cursor.activity.compileTasks, 1)
     }
 
     func testRejectsGroupsAndUnrelatedProcesses() {

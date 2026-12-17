@@ -75,7 +75,7 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate {
 
 @MainActor @Observable
 final class Monitor {
-    private let scanner = BuildScanner()
+    private let scanner = BuildScanner(reportsSourceFiles: true)
     private(set) var builds: [BuildSnapshot] = []
     private(set) var stopping: [ProcessIdentity: Date] = [:]
     var onChange: (() -> Void)?

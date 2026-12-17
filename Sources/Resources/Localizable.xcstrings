@@ -120,6 +120,40 @@
         }
       }
     },
+    "build.compileTasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compile tasks observed: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观察到的编译任务：%lld"
+          }
+        }
+      }
+    },
+    "build.compileTasksHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counts compile records read by the monitor, not the total build or its completion percentage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅统计监控读到的编译记录，不代表构建总数或完成比例。"
+          }
+        }
+      }
+    },
     "build.elapsed": {
       "extractionState": "manual",
       "localizations": {
@@ -133,6 +167,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "耗时 %@"
+          }
+        }
+      }
+    },
+    "build.latestCompiledFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest compiled file: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近编译文件：%@"
           }
         }
       }
@@ -354,23 +405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行测试"
-          }
-        }
-      }
-    },
-    "build.stepCount": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Steps observed: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已观察 %lld 步"
           }
         }
       }
