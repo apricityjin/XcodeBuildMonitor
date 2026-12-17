@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SettingsPanel: View {
@@ -10,7 +11,11 @@ struct SettingsPanel: View {
             LabeledContent(l10n.text("settings.language")) {
                 Picker(l10n.text("settings.language"), selection: Binding(
                     get: { language.selection },
-                    set: { language.select($0) }
+                    set: { selection in
+                        guard language.selection != selection else { return }
+                        language.select(selection)
+                        Task { await DiagnosticLog.shared.record(.languageChanged) }
+                    }
                 )) {
                     ForEach(AppLanguage.allCases) { choice in
                         Text(l10n.text(choice.nameKey)).tag(choice)
@@ -32,7 +37,11 @@ struct SettingsPanel: View {
                 LabeledContent(l10n.text("settings.autoCheck")) {
                     Toggle(l10n.text("settings.autoCheck"), isOn: Binding(
                         get: { updates.automaticallyChecks },
-                        set: { updates.setAutomatic($0) }
+                        set: { enabled in
+                            guard updates.automaticallyChecks != enabled else { return }
+                            updates.setAutomatic(enabled)
+                            Task { await DiagnosticLog.shared.record(.automaticChecksChanged(enabled)) }
+                        }
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -52,6 +61,7 @@ struct SettingsPanel: View {
                     .disabled(updates.isChecking)
                 }
             }.padding(12).floatingCard()
+            DiagnosticSettingsCard()
             VStack(alignment: .leading, spacing: 8) {
                 sectionTitle("settings.project")
                 LabeledContent(l10n.text("settings.repository")) {
@@ -95,6 +105,71 @@ struct SettingsPanel: View {
             }
         case .failed(let problem): return l10n.text("update.problem.\(problem.rawValue)")
         case nil: return nil
+        }
+    }
+}
+
+private struct DiagnosticSettingsCard: View {
+    @Environment(\.monitorLocalization) private var l10n
+    @AppStorage(DiagnosticLog.preferenceKey) private var loggingEnabled = DiagnosticLog.defaultEnabled
+    @State private var requested: Bool?
+    @State private var messageKey: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(l10n.text("settings.diagnostics.title"))
+                .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            LabeledContent(l10n.text("settings.diagnostics.record")) {
+                Toggle(l10n.text("settings.diagnostics.record"), isOn: Binding(
+                    get: { requested ?? loggingEnabled },
+                    set: setLogging
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(requested != nil)
+            }
+            HStack(spacing: 8) {
+                Text(l10n.text("settings.diagnostics.privacy"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                PanelIconButton(label: l10n.text("settings.diagnostics.reveal"), symbol: "folder", action: reveal)
+            }
+            if let messageKey {
+                Text(l10n.text(messageKey))
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .floatingCard()
+    }
+
+    private func setLogging(_ value: Bool) {
+        requested = value
+        messageKey = nil
+        Task {
+            if !(await DiagnosticLog.shared.setEnabled(value)) {
+                messageKey = "settings.diagnostics.writeFailed"
+            }
+            requested = nil
+        }
+    }
+
+    private func reveal() {
+        Task {
+            guard let files = await DiagnosticLog.shared.availableFiles() else {
+                messageKey = "settings.diagnostics.readFailed"
+                return
+            }
+            guard !files.isEmpty else {
+                messageKey = "settings.diagnostics.empty"
+                return
+            }
+            messageKey = nil
+            NSWorkspace.shared.activateFileViewerSelecting(files)
         }
     }
 }

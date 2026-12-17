@@ -32,7 +32,9 @@
 		A2B2BB01749264131B24D1C0 /* BuildExitEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4AF6850700F27C10DFAF26D /* BuildExitEvents.swift */; };
 		A4718A53CB6380E79D3DE3AE /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1FE386FD76FC26BF43C598F5 /* Localizable.xcstrings */; };
 		A4E0A38883C422DEE584359E /* BuildExitEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4AF6850700F27C10DFAF26D /* BuildExitEvents.swift */; };
+		ACF9FCE9A29D983F7BD16A83 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE618E65FD2788918FCA850 /* DiagnosticLog.swift */; };
 		B353B2029354DA29C4B8AD62 /* GitHubReleaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334A230E8CE2505FB21B2ED6 /* GitHubReleaseClient.swift */; };
+		B43574076E2C53457A6ED306 /* DiagnosticLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9500805C8101CD27552E396D /* DiagnosticLogTests.swift */; };
 		BC9F951BD70E532CBB392EB2 /* LanguageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5844FB5AA1DA8D6540D0CDE1 /* LanguageTests.swift */; };
 		C61668F59B662C09DF385E18 /* HistoryProjectGroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9345E6167DD6B6975780AB /* HistoryProjectGroupTests.swift */; };
 		C98A0761497D808B72DC9945 /* BuildScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495F69DEB11DBF8240CA7980 /* BuildScanner.swift */; };
@@ -40,6 +42,7 @@
 		E9BB706D048833BF72B7E702 /* ReleaseVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B973416533B8972E31C12549 /* ReleaseVersion.swift */; };
 		EF4421484A78911D8C0355C2 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007C0CDF2CCA609581A03C85 /* Localization.swift */; };
 		F2D3446A2C57BF53BDA18695 /* ReleaseVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B973416533B8972E31C12549 /* ReleaseVersion.swift */; };
+		F43A381158AE71A9D3024B47 /* DiagnosticLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE618E65FD2788918FCA850 /* DiagnosticLog.swift */; };
 		F662694B8F6D7CD814439CAF /* BuildHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14690880E7130099E9AB6534 /* BuildHistoryStore.swift */; };
 		F7CD6BDA5987ECD2C3714D3D /* MonitorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 115190A78CEF968A05A9F05C /* MonitorPanel.swift */; };
 /* End PBXBuildFile section */
@@ -55,9 +58,11 @@
 		495F69DEB11DBF8240CA7980 /* BuildScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildScanner.swift; sourceTree = "<group>"; };
 		5844FB5AA1DA8D6540D0CDE1 /* LanguageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguageTests.swift; sourceTree = "<group>"; };
 		5A9345E6167DD6B6975780AB /* HistoryProjectGroupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryProjectGroupTests.swift; sourceTree = "<group>"; };
+		6AE618E65FD2788918FCA850 /* DiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLog.swift; sourceTree = "<group>"; };
 		76EFD0182780A1B727F9F203 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		79661E220097F1ACA4978FD8 /* BuildHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildHistoryTests.swift; sourceTree = "<group>"; };
 		8A6B534852C97BD42B2B5F68 /* HistoryProjectGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryProjectGroup.swift; sourceTree = "<group>"; };
+		9500805C8101CD27552E396D /* DiagnosticLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLogTests.swift; sourceTree = "<group>"; };
 		9892773B2EE0139DF7088B2C /* XcodeBuildMonitorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeBuildMonitorApp.swift; sourceTree = "<group>"; };
 		A4E6B94E32CD7DBE085F5C7C /* XcodeBuildMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XcodeBuildMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		ABB68743A4D2560647BCB065 /* UpdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesTests.swift; sourceTree = "<group>"; };
@@ -98,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				79661E220097F1ACA4978FD8 /* BuildHistoryTests.swift */,
+				9500805C8101CD27552E396D /* DiagnosticLogTests.swift */,
 				5A9345E6167DD6B6975780AB /* HistoryProjectGroupTests.swift */,
 				5844FB5AA1DA8D6540D0CDE1 /* LanguageTests.swift */,
 				CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */,
@@ -155,6 +161,7 @@
 				B8D5BF684FE08C1F599F0126 /* BuildLog.swift */,
 				0FD8A2E2F51B6CD1B3C8968F /* BuildProcess.swift */,
 				495F69DEB11DBF8240CA7980 /* BuildScanner.swift */,
+				6AE618E65FD2788918FCA850 /* DiagnosticLog.swift */,
 				8A6B534852C97BD42B2B5F68 /* HistoryProjectGroup.swift */,
 			);
 			path = Core;
@@ -270,6 +277,8 @@
 				03F5C5145C18BA0819286EFC /* BuildLog.swift in Sources */,
 				08190A229DB3D7E03F23B7FA /* BuildProcess.swift in Sources */,
 				1A7C7141C4D568B9FCF690C6 /* BuildScanner.swift in Sources */,
+				F43A381158AE71A9D3024B47 /* DiagnosticLog.swift in Sources */,
+				B43574076E2C53457A6ED306 /* DiagnosticLogTests.swift in Sources */,
 				B353B2029354DA29C4B8AD62 /* GitHubReleaseClient.swift in Sources */,
 				39D0EC72F607C04828C9693F /* HistoryProjectGroup.swift in Sources */,
 				C61668F59B662C09DF385E18 /* HistoryProjectGroupTests.swift in Sources */,
@@ -292,6 +301,7 @@
 				90FFAC0993F55364BC82EEBF /* BuildLog.swift in Sources */,
 				97B03A759C82C3FA0086FF60 /* BuildProcess.swift in Sources */,
 				C98A0761497D808B72DC9945 /* BuildScanner.swift in Sources */,
+				ACF9FCE9A29D983F7BD16A83 /* DiagnosticLog.swift in Sources */,
 				04E55273CF7C94809E32B9F5 /* GitHubReleaseClient.swift in Sources */,
 				D9920D775AFEFB6184763AA0 /* HistoryProjectGroup.swift in Sources */,
 				EF4421484A78911D8C0355C2 /* Localization.swift in Sources */,
