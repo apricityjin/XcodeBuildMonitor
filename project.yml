@@ -1,0 +1,43 @@
+name: XcodeBuildMonitor
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    GENERATE_INFOPLIST_FILE: YES
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 1.0
+targets:
+  XcodeBuildMonitor:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.apricityjin.XcodeBuildMonitor
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Xcode Build Monitor
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+  MonitorTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Sources/Core
+      - Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.apricityjin.XcodeBuildMonitor.Tests
+schemes:
+  XcodeBuildMonitor:
+    build:
+      targets:
+        XcodeBuildMonitor: all
+        MonitorTests: [test]
+    test:
+      targets: [MonitorTests]

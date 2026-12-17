@@ -1,0 +1,406 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03F5C5145C18BA0819286EFC /* BuildLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D5BF684FE08C1F599F0126 /* BuildLog.swift */; };
+		08190A229DB3D7E03F23B7FA /* BuildProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD8A2E2F51B6CD1B3C8968F /* BuildProcess.swift */; };
+		1A7C7141C4D568B9FCF690C6 /* BuildScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495F69DEB11DBF8240CA7980 /* BuildScanner.swift */; };
+		25BF8A720010F002FAA018E9 /* XcodeBuildMonitorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9892773B2EE0139DF7088B2C /* XcodeBuildMonitorApp.swift */; };
+		638DB2A45C9755F5E61EFD17 /* MonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */; };
+		90FFAC0993F55364BC82EEBF /* BuildLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D5BF684FE08C1F599F0126 /* BuildLog.swift */; };
+		97B03A759C82C3FA0086FF60 /* BuildProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD8A2E2F51B6CD1B3C8968F /* BuildProcess.swift */; };
+		C98A0761497D808B72DC9945 /* BuildScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495F69DEB11DBF8240CA7980 /* BuildScanner.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0FD8A2E2F51B6CD1B3C8968F /* BuildProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildProcess.swift; sourceTree = "<group>"; };
+		495F69DEB11DBF8240CA7980 /* BuildScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildScanner.swift; sourceTree = "<group>"; };
+		9892773B2EE0139DF7088B2C /* XcodeBuildMonitorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeBuildMonitorApp.swift; sourceTree = "<group>"; };
+		A4E6B94E32CD7DBE085F5C7C /* XcodeBuildMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XcodeBuildMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD4D7B830363721F936286F8 /* MonitorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonitorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B8D5BF684FE08C1F599F0126 /* BuildLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildLog.swift; sourceTree = "<group>"; };
+		CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		2A432AA30A2D5447B4FA3FA0 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		2E99B812F8595A8B4C3AB6D6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AD4D7B830363721F936286F8 /* MonitorTests.xctest */,
+				A4E6B94E32CD7DBE085F5C7C /* XcodeBuildMonitor.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3739B151CEC7230DF8C9CEFF = {
+			isa = PBXGroup;
+			children = (
+				4A2816AD9CA7306B881B293D /* Sources */,
+				2A432AA30A2D5447B4FA3FA0 /* Tests */,
+				2E99B812F8595A8B4C3AB6D6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4A2816AD9CA7306B881B293D /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				9892773B2EE0139DF7088B2C /* XcodeBuildMonitorApp.swift */,
+				90D8D5F5D61A0A4E871CF98D /* Core */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		90D8D5F5D61A0A4E871CF98D /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				B8D5BF684FE08C1F599F0126 /* BuildLog.swift */,
+				0FD8A2E2F51B6CD1B3C8968F /* BuildProcess.swift */,
+				495F69DEB11DBF8240CA7980 /* BuildScanner.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		26E58701CDF0E9B4E9D0B5AD /* MonitorTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 323DE9012721441F4031964F /* Build configuration list for PBXNativeTarget "MonitorTests" */;
+			buildPhases = (
+				B2B6EF8433576854B0BB2257 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MonitorTests;
+			packageProductDependencies = (
+			);
+			productName = MonitorTests;
+			productReference = AD4D7B830363721F936286F8 /* MonitorTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5AAAA4E0A66EE0E1FB6357AE /* XcodeBuildMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FAC87BD1274FE5DD606CD8CC /* Build configuration list for PBXNativeTarget "XcodeBuildMonitor" */;
+			buildPhases = (
+				FB1A36DBC5DA6179EF292413 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = XcodeBuildMonitor;
+			packageProductDependencies = (
+			);
+			productName = XcodeBuildMonitor;
+			productReference = A4E6B94E32CD7DBE085F5C7C /* XcodeBuildMonitor.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FEA7163B193CC8F04AD2E65E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					26E58701CDF0E9B4E9D0B5AD = {
+						ProvisioningStyle = Manual;
+					};
+					5AAAA4E0A66EE0E1FB6357AE = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 35996FBF7F4F4C630F650F27 /* Build configuration list for PBXProject "XcodeBuildMonitor" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3739B151CEC7230DF8C9CEFF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 2E99B812F8595A8B4C3AB6D6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				26E58701CDF0E9B4E9D0B5AD /* MonitorTests */,
+				5AAAA4E0A66EE0E1FB6357AE /* XcodeBuildMonitor */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B2B6EF8433576854B0BB2257 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				03F5C5145C18BA0819286EFC /* BuildLog.swift in Sources */,
+				08190A229DB3D7E03F23B7FA /* BuildProcess.swift in Sources */,
+				1A7C7141C4D568B9FCF690C6 /* BuildScanner.swift in Sources */,
+				638DB2A45C9755F5E61EFD17 /* MonitorTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FB1A36DBC5DA6179EF292413 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				90FFAC0993F55364BC82EEBF /* BuildLog.swift in Sources */,
+				97B03A759C82C3FA0086FF60 /* BuildProcess.swift in Sources */,
+				C98A0761497D808B72DC9945 /* BuildScanner.swift in Sources */,
+				25BF8A720010F002FAA018E9 /* XcodeBuildMonitorApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0EFF8E76E8CFE6EE1F992962 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Xcode Build Monitor";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		14F24E4BB9A95C2CD90149A9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor.Tests;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		3E5AEEA6F7D0BEC9D7F4D904 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Xcode Build Monitor";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		62FB435B107A6060DB54B335 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		7C2352AFEC237530E0F69586 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		93B9BEC42473E1C35CD4F4A0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apricityjin.XcodeBuildMonitor.Tests;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		323DE9012721441F4031964F /* Build configuration list for PBXNativeTarget "MonitorTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				93B9BEC42473E1C35CD4F4A0 /* Debug */,
+				14F24E4BB9A95C2CD90149A9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		35996FBF7F4F4C630F650F27 /* Build configuration list for PBXProject "XcodeBuildMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7C2352AFEC237530E0F69586 /* Debug */,
+				62FB435B107A6060DB54B335 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		FAC87BD1274FE5DD606CD8CC /* Build configuration list for PBXNativeTarget "XcodeBuildMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0EFF8E76E8CFE6EE1F992962 /* Debug */,
+				3E5AEEA6F7D0BEC9D7F4D904 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = FEA7163B193CC8F04AD2E65E /* Project object */;
+}
