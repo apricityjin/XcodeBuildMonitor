@@ -6,17 +6,15 @@ struct MonitorPanel: View {
     let updates: Updates
     let language: LanguagePreferences
     private var l10n: L10n { language.localization }
-    @State private var showingSettings = false
+    @State private var page = PanelPage.builds
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Label(
-                    l10n.text(showingSettings ? "panel.settings" : "panel.builds"),
-                    systemImage: showingSettings ? "gearshape" : "hammer.fill"
-                ).font(.headline).accessibilityAddTraits(.isHeader)
+                Label(l10n.text("panel.\(page.rawValue)"), systemImage: page.symbol)
+                    .font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if !showingSettings, !monitor.builds.isEmpty {
+                if page == .builds, !monitor.builds.isEmpty {
                     Text(l10n.text("panel.running", Int64(monitor.builds.count)))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
@@ -24,12 +22,17 @@ struct MonitorPanel: View {
             }
             .padding(.horizontal, 4)
 
-            if showingSettings { SettingsPanel(updates: updates, language: language) }
-            else { buildList }
+            switch page {
+            case .builds: buildList
+            case .settings: SettingsPanel(updates: updates, language: language)
+            case .history:
+                HistoryPanel(records: monitor.history, storageFailed: monitor.historyStorageFailed,
+                             delete: monitor.deleteHistoryRecord)
+            }
 
             HStack {
                 Spacer()
-                PanelActions(showingSettings: showingSettings) { showingSettings.toggle() }
+                PanelActions(page: $page)
             }
             .padding(.horizontal, 3)
             .padding(.top, 2)
@@ -108,13 +111,7 @@ private struct BuildRow: View {
     private var retry: Bool { request != nil && !stopping }
     let stop: () -> Void
 
-    private var elapsed: String {
-        let seconds = max(0, Int(now.timeIntervalSince(build.id.start)))
-        if seconds >= 3600 {
-            return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-        }
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
+    private var elapsed: String { elapsedTime(now.timeIntervalSince(build.id.start)) }
 
     private var status: String {
         if stopping { return l10n.text("build.waitingForExit") }
@@ -201,6 +198,180 @@ private struct BuildRow: View {
                     Text(l10n.text("build.noLog"))
                 }
             }.font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private func elapsedTime(_ duration: TimeInterval) -> String {
+    guard let seconds = Int(exactly: max(0, duration.rounded(.down))) else { return "—" }
+    if seconds >= 3600 {
+        return String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+    return String(format: "%02ld:%02ld", seconds / 60, seconds % 60)
+}
+
+private struct HistoryPanel: View {
+    @Environment(\.monitorLocalization) private var l10n
+    let records: [BuildHistoryRecord]
+    let storageFailed: Bool
+    let delete: (UUID) -> Void
+    @State private var selectedKey: String?
+    @State private var contentHeight: CGFloat = 400
+
+    var body: some View {
+        if storageFailed || records.isEmpty {
+            Label(l10n.text(storageFailed ? "history.storageFailed" : "history.empty"),
+                  systemImage: storageFailed ? "exclamationmark.triangle" : "clock")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: records.isEmpty ? 86 : 0)
+                .padding(12)
+                .floatingCard()
+        }
+        // Keep the selected project stable as new runs arrive. If its last
+        // failure was deleted, fall back to the most recent remaining run.
+        let projects = Dictionary(grouping: records, by: \.projectKey)
+        if let current = selectedKey.flatMap({ projects[$0]?.first }) ?? records.first {
+            let choices = projects.values.compactMap(\.first).sorted { $0.startedAt > $1.startedAt }
+            let byName = Dictionary(grouping: choices, by: \.projectName)
+            Picker(l10n.text("history.project"), selection: Binding(
+                get: { current.projectKey }, set: { selectedKey = $0 }
+            )) {
+                ForEach(choices, id: \.projectKey) { project in
+                    Text(verbatim: projectLabel(project, matches: byName[project.projectName] ?? []))
+                        .lineLimit(1).truncationMode(.middle)
+                        .tag(project.projectKey)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(current.projectKey.hasPrefix("/") ? current.projectKey : current.projectName)
+            .padding(.horizontal, 4)
+            .onChange(of: current.projectKey, initial: true) { selectedKey = current.projectKey }
+
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(projects[current.projectKey] ?? []) { record in
+                        HistoryRow(record: record) { delete(record.id) }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .floatingCard()
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { min($0.size.height + 8, 400) } action: { contentHeight = $0 }
+            }
+            .contentMargins(4, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: contentHeight)
+            .id(current.projectKey)
+        }
+    }
+
+    private func projectLabel(_ project: BuildHistoryRecord, matches: [BuildHistoryRecord]) -> String {
+        guard matches.count > 1 else { return project.projectName }
+        if project.projectKey.hasPrefix("/") {
+            let folder = (project.projectKey as NSString).deletingLastPathComponent
+            let sameFolder = matches.contains {
+                $0.projectKey != project.projectKey && ($0.projectKey as NSString).deletingLastPathComponent == folder
+            }
+            let path = (sameFolder ? project.projectKey : folder) as NSString
+            return "\(project.projectName) · \(path.abbreviatingWithTildeInPath)"
+        }
+        let index = matches.filter { $0.projectKey < project.projectKey }.count + 1
+        return "\(project.projectName) · #\(index)"
+    }
+}
+
+private struct HistoryRow: View {
+    @Environment(\.monitorLocalization) private var l10n
+    let record: BuildHistoryRecord
+    let delete: () -> Void
+    @State private var copied = false
+    @State private var confirmingDelete = false
+
+    private var status: (title: String, symbol: String, color: Color) {
+        switch record.result {
+        case .succeeded: (l10n.text("build.stage.succeeded"), "checkmark.circle.fill", .green)
+        case .failed: (l10n.text("build.stage.failed"), "xmark.circle.fill", .red)
+        case .stopped: (l10n.text("history.stopped"), "stop.circle", .secondary)
+        case .unknown: (l10n.text("history.unknown"), "questionmark.circle", .secondary)
+        }
+    }
+
+    var body: some View {
+        let start = record.startedAt.formatted(Date.FormatStyle(date: .numeric, time: .standard, locale: l10n.locale))
+        let elapsed = elapsedTime(record.duration)
+        let status = status
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Label {
+                    Text(status.title).font(.subheadline.weight(.medium))
+                } icon: {
+                    Image(systemName: status.symbol).foregroundStyle(status.color)
+                }
+                Spacer(minLength: 0)
+                Text(start).foregroundStyle(.secondary)
+                    .help(l10n.text("history.started", start))
+                    .accessibilityLabel(l10n.text("history.started", start))
+                HStack(spacing: 3) {
+                    Image(systemName: "timer").foregroundStyle(.secondary)
+                    Text(elapsed)
+                }
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(l10n.text("build.elapsed", elapsed))
+                .help(l10n.text("build.elapsed", elapsed))
+            }
+            .font(.caption).monospacedDigit()
+            HStack(spacing: 2) {
+                if let command = record.command, !command.isEmpty {
+                    Text(verbatim: command)
+                        .font(.system(.caption, design: .monospaced))
+                        .lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled).help(command)
+                    Spacer(minLength: 0)
+                    PanelIconButton(label: l10n.text(copied ? "history.copied" : "history.copy"),
+                                    symbol: copied ? "checkmark" : "doc.on.doc") {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(command, forType: .string)
+                    }
+                    .task(id: copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                } else {
+                    Text(l10n.text("history.noCommand")).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                if record.result == .failed {
+                    PanelIconButton(label: l10n.text("history.delete"), symbol: "trash") {
+                        confirmingDelete = true
+                    }
+                    .confirmationDialog(l10n.text("history.deletePrompt"), isPresented: $confirmingDelete,
+                                        titleVisibility: .visible) {
+                        Button(l10n.text("history.delete"), role: .destructive, action: delete)
+                        Button(l10n.text("history.cancel"), role: .cancel) {}
+                    } message: {
+                        Text(verbatim: "\(record.projectName) · \(start)")
+                    }
+                }
+            }
+            if record.result == .failed {
+                if record.errors.isEmpty {
+                    Text(l10n.text("history.noErrors")).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    DisclosureGroup(l10n.text("history.errors", Int64(record.errors.count))) {
+                        Text(verbatim: record.errors.joined(separator: "\n\n"))
+                            .font(.system(.caption, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(.top, 4)
+                    }
+                    .font(.caption.weight(.medium))
+                }
+            }
         }
     }
 }

@@ -67,19 +67,39 @@ struct ReleaseLinkIcon: View {
     }
 }
 
+enum PanelPage: String {
+    case builds, history, settings
+
+    var symbol: String {
+        switch self {
+        case .builds: "hammer.fill"
+        case .history: "clock.arrow.circlepath"
+        case .settings: "gearshape"
+        }
+    }
+}
+
 struct PanelActions: View {
     @Environment(\.monitorLocalization) private var l10n
-    let showingSettings: Bool
-    let toggleSettings: () -> Void
+    @Binding var page: PanelPage
 
     var body: some View {
         HStack(spacing: 8) {
-            PanelIconButton(
-                label: l10n.text(showingSettings ? "action.showBuilds" : "panel.settings"),
-                symbol: showingSettings ? "chevron.backward" : "gearshape",
-                action: toggleSettings
-            )
-            .actionSurface()
+            if page == .builds {
+                PanelIconButton(label: l10n.text("panel.history"), symbol: PanelPage.history.symbol) {
+                    page = .history
+                }
+                .actionSurface()
+                PanelIconButton(label: l10n.text("panel.settings"), symbol: PanelPage.settings.symbol) {
+                    page = .settings
+                }
+                .actionSurface()
+            } else {
+                PanelIconButton(label: l10n.text("action.showBuilds"), symbol: "chevron.backward") {
+                    page = .builds
+                }
+                .actionSurface()
+            }
 
             PanelIconButton(label: l10n.text("action.quit"), symbol: "power", hint: l10n.text("help.quit")) {
                 NSApp.terminate(nil)
