@@ -10,7 +10,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     GENERATE_INFOPLIST_FILE: YES
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: 0.2.0
+    MARKETING_VERSION: 0.2.1
 targets:
   XcodeBuildMonitor:
     type: application
@@ -21,6 +21,7 @@ targets:
         buildPhase: resources
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: io.github.apricityjin.XcodeBuildMonitor
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: Xcode Build Monitor

@@ -18,6 +18,7 @@
 		638DB2A45C9755F5E61EFD17 /* MonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */; };
 		68465D1BDD37F396D1D1295A /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 007C0CDF2CCA609581A03C85 /* Localization.swift */; };
 		6F7CBC269DAD33BA553E03EA /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECF33244D04E9101EA853FED /* Updates.swift */; };
+		703911493DE4ADD807DD82BB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C591A1FC0A4D9C90539D44A0 /* Assets.xcassets */; };
 		8FE4DF904AFF0A4F2868979D /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D970A7728235F04E48A677FC /* SettingsPanel.swift */; };
 		90FFAC0993F55364BC82EEBF /* BuildLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D5BF684FE08C1F599F0126 /* BuildLog.swift */; };
 		967AB0DB811261F45951C269 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECF33244D04E9101EA853FED /* Updates.swift */; };
@@ -48,6 +49,7 @@
 		AD4D7B830363721F936286F8 /* MonitorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MonitorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B8D5BF684FE08C1F599F0126 /* BuildLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildLog.swift; sourceTree = "<group>"; };
 		B973416533B8972E31C12549 /* ReleaseVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseVersion.swift; sourceTree = "<group>"; };
+		C591A1FC0A4D9C90539D44A0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CD2791F08DBB9BAC2FD486A4 /* MonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonitorTests.swift; sourceTree = "<group>"; };
 		D11D048C39134AE0B0860BA8 /* PanelSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelSurfaces.swift; sourceTree = "<group>"; };
 		D970A7728235F04E48A677FC /* SettingsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPanel.swift; sourceTree = "<group>"; };
@@ -108,6 +110,7 @@
 		4A2816AD9CA7306B881B293D /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				C591A1FC0A4D9C90539D44A0 /* Assets.xcassets */,
 				9892773B2EE0139DF7088B2C /* XcodeBuildMonitorApp.swift */,
 				90D8D5F5D61A0A4E871CF98D /* Core */,
 				6ACEE92131D7D51E1AB3C454 /* Resources */,
@@ -217,6 +220,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				703911493DE4ADD807DD82BB /* Assets.xcassets in Resources */,
 				2BBE1FFE4ACABB6E06D4630C /* LICENSE in Resources */,
 				4DE8E39DC7570E9E76713BD5 /* Localizable.xcstrings in Resources */,
 			);
@@ -374,7 +378,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.2.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -441,7 +445,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.2.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

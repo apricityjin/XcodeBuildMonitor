@@ -15,6 +15,8 @@ make run
 
 `make build` 产出本地签名的 `.build/Xcode/Build/Products/Release/XcodeBuildMonitor.app`。可以将它复制到「应用程序」。工具仅在菜单栏常驻，不显示 Dock 图标。生成好的工程已提交，只有修改工程结构时才需要用 XcodeGen 更新 `project.yml` 并执行 `xcodegen generate`。
 
+App 图标的矢量绘制源码在 `scripts/generate-app-icon.swift`。改图后从仓库根目录运行 `swift scripts/generate-app-icon.swift`，更新 AppIcon 资产；不影响菜单栏图标。
+
 ## 如何理解进度
 
 - 每秒扫描当前用户正在运行的 `xcodebuild`，显示 scheme、配置、工程目录、PID 和耗时。把鼠标停在标题上可核对工程路径、目标和 Derived Data。忽略查询版本、构建设置等非构建操作。
