@@ -1,0 +1,55 @@
+{
+  "name": "@apricityjin/xbm",
+  "version": "0.1.0",
+  "description": "Read-only macOS xcodebuild status and local stdio MCP server",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apricityjin/XcodeBuildMonitor.git",
+    "directory": "CLI"
+  },
+  "homepage": "https://github.com/apricityjin/XcodeBuildMonitor/tree/main/CLI",
+  "bin": {
+    "xbm": "bin/xbm.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
+  "scripts": {
+    "build:native": "./scripts/build-native.sh",
+    "prepack": "npm run build:native",
+    "test": "node --test test/*.test.mjs"
+  },
+  "files": [
+    "bin/xbm.mjs",
+    "lib/mcp.mjs",
+    "lib/snapshot.mjs",
+    "native/bin/xbm-snapshot",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.4.3"
+  },
+  "bundleDependencies": [
+    "@modelcontextprotocol/server",
+    "zod"
+  ],
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

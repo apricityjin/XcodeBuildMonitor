@@ -49,6 +49,19 @@ final class MonitorTests: XCTestCase {
         XCTAssertEqual(BuildScanner.uniqueMatches([identity: [log], other: [b]]).count, 2)
     }
 
+    func testScopedLogReaderRefusesIdenticalJobsFromTheSameWriter() throws {
+        let args = ["xcodebuild", "-workspace", "Demo.xcworkspace", "-scheme", "Demo"]
+        let other = ProcessIdentity(pid: 145, startSeconds: 123, startMicroseconds: 11, executable: identity.executable)
+        let selected = try XCTUnwrap(BuildProcess(id: identity, parent: 42, arguments: args))
+        let competing = try XCTUnwrap(BuildProcess(id: other, parent: 42, arguments: args))
+        let differentWriter = try XCTUnwrap(BuildProcess(id: other, parent: 43, arguments: args))
+        let differentDestination = try XCTUnwrap(BuildProcess(id: other, parent: 42, arguments: args + ["-destination", "platform=macOS"]))
+        XCTAssertTrue(BuildScanner.mayReadLog(for: selected, among: [selected]))
+        XCTAssertFalse(BuildScanner.mayReadLog(for: selected, among: [selected, competing]))
+        XCTAssertTrue(BuildScanner.mayReadLog(for: selected, among: [selected, differentWriter]))
+        XCTAssertTrue(BuildScanner.mayReadLog(for: selected, among: [selected, differentDestination]))
+    }
+
     func testOldOpenDescriptorAndStaleTimestamp() {
         let id = LogID(device: 1, inode: 1)
         let path = "/tmp/build_sim_1970-01-01T00-02-03-000Z_pid42_1234abcd.log"

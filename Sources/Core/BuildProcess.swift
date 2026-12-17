@@ -133,6 +133,7 @@ enum ProcessTable {
         return argv
     }
 
+    #if !XBM_READ_ONLY
     static func interrupt(_ id: ProcessIdentity) throws {
         // SIGINT is the CLI's Ctrl-C. Never signal the shell, node, a group or a build service.
         guard id.pid > 1, build(pid: id.pid)?.id == id,
@@ -140,6 +141,7 @@ enum ProcessTable {
               live.pbi_start_tvusec == id.startMicroseconds else { throw POSIXError(.ESRCH) }
         guard Darwin.kill(id.pid, SIGINT) == 0 else { throw posixError() }
     }
+    #endif
 
     private static func posixError() -> POSIXError {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

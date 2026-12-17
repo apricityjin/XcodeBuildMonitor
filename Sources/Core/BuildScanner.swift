@@ -11,8 +11,19 @@ actor BuildScanner {
 
     private var retired: [LogID: Date] = [:]
 
+    // The app's unscoped path retains its prior candidate and cancellation behavior.
     func sample() throws -> [BuildSnapshot] {
+        sample(jobs: try ProcessTable.activeBuilds())
+    }
+
+    // CLI visibility is applied before any log discovery or file reads. Keep the
+    // unfiltered metadata only to reject a competing job with equal command fields.
+    func sample(matching include: @Sendable (BuildProcess) -> Bool) throws -> [BuildSnapshot] {
         let jobs = try ProcessTable.activeBuilds()
+        return sample(jobs: jobs.filter(include), competing: jobs)
+    }
+
+    private func sample(jobs: [BuildProcess], competing: [BuildProcess] = []) -> [BuildSnapshot] {
         let active = Set(jobs.map(\.id))
         let now = Date()
         retired = retired.filter { $0.value > now }
@@ -21,7 +32,7 @@ actor BuildScanner {
             retired[cursor.log.id] = now.addingTimeInterval(10)
         }
         cursors = cursors.filter { active.contains($0.key) }
-        let unbound = jobs.filter { cursors[$0.id] == nil }
+        let unbound = jobs.filter { cursors[$0.id] == nil && Self.mayReadLog(for: $0, among: competing) }
         let used = Set(cursors.values.map(\.log.id)).union(retired.keys)
         let writers = Set(unbound.map(\.parent))
         let logs = Dictionary(uniqueKeysWithValues: writers.map { ($0, BuildLog.openLogs(writer: $0)) })
@@ -35,6 +46,12 @@ actor BuildScanner {
         return jobs.map { job in
             do { try cursors[job.id]?.poll() } catch { cursors[job.id] = nil }
             return BuildSnapshot(process: job, activity: cursors[job.id]?.activity)
+        }
+    }
+
+    static func mayReadLog(for job: BuildProcess, among possiblePeers: [BuildProcess]) -> Bool {
+        !possiblePeers.contains {
+            $0.id != job.id && $0.parent == job.parent && $0.matchFields == job.matchFields
         }
     }
 
