@@ -4,7 +4,7 @@
 
 ## 下载
 
-[下载 v0.4.0（Apple 芯片 DMG）](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.0/XcodeBuildMonitor-0.4.0-macos-arm64.dmg) · [SHA-256 校验文件](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.0/XcodeBuildMonitor-0.4.0-macos-arm64.dmg.sha256) · [发布说明](https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.4.0)
+[下载 v0.4.1（Apple 芯片 DMG）](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.1/XcodeBuildMonitor-0.4.1-macos-arm64.dmg) · [SHA-256 校验文件](https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.1/XcodeBuildMonitor-0.4.1-macos-arm64.dmg.sha256) · [发布说明](https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.4.1)
 
 需要 Apple 芯片和 macOS 14 或更新版本。打开 DMG，将 App 拖到镜像里的「应用程序」。安装和运行无需 Xcode。
 

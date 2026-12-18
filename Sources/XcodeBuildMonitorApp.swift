@@ -5,6 +5,8 @@ import SwiftUI
 final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    private var panelSession: UUID?
+    private var outsideClickMonitor: Any?
     private let monitor = Monitor()
     private let installer = SparkleInstallation()
     private lazy var updates = Updates(installation: installer.map { installer in
@@ -25,18 +27,6 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await DiagnosticLog.shared.record(.appStarted) }
         popover.delegate = self
-        let content = NSHostingController(rootView: MonitorPanel(
-            monitor: monitor, updates: updates, language: language,
-            onSizeChange: { [weak self] size in
-                // Let SwiftUI finish layout before changing the native container.
-                Task { @MainActor [weak self] in
-                    guard let self, popover.isShown else { return }
-                    resizePanel(to: size)
-                }
-            }
-        ))
-        content.sizingOptions = [] // NSPopover is the only owner of the presented size.
-        popover.contentViewController = content
         popover.behavior = .transient
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
@@ -72,6 +62,11 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDele
     }
 
     func popoverDidClose(_ notification: Notification) {
+        panelSession = nil
+        if let outsideClickMonitor {
+            NSEvent.removeMonitor(outsideClickMonitor)
+            self.outsideClickMonitor = nil
+        }
         Task { await DiagnosticLog.shared.record(.panelClosed) }
     }
 
@@ -94,15 +89,40 @@ final class XcodeBuildMonitorApp: NSObject, NSApplicationDelegate, NSPopoverDele
     }
 
     private func showPanel() {
-        guard let button = item.button, !popover.isShown else { return }
-        if let content = popover.contentViewController as? NSHostingController<MonitorPanel> {
-            // Ask SwiftUI for the ideal size while closed, then leave sizing to AppKit.
-            content.sizingOptions = [.preferredContentSize]
-            let size = content.preferredContentSize
-            content.sizingOptions = []
-            resizePanel(to: size)
-        }
+        guard let button = item.button, panelSession == nil, !popover.isShown else { return }
+        let session = UUID()
+        panelSession = session
+        // Each opening starts at Builds; the monitor, updates and preferences stay alive.
+        let content = NSHostingController(rootView: MonitorPanel(
+            monitor: monitor, updates: updates, language: language,
+            onSizeChange: { [weak self] size in
+                Task { @MainActor [weak self] in
+                    guard let self, self.panelSession == session, self.popover.isShown else { return }
+                    resizePanel(to: size)
+                }
+            }
+        ))
+        // Ask SwiftUI for the ideal size while closed, then leave sizing to AppKit.
+        content.sizingOptions = [.preferredContentSize]
+        let size = content.preferredContentSize
+        content.sizingOptions = []
+        popover.contentViewController = content
+        resizePanel(to: size)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        guard popover.isShown else {
+            panelSession = nil
+            return
+        }
+        // The transient popover handles this app's events; a menu-bar-only app
+        // may not be active, so also observe clicks delivered to other apps.
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.panelSession == session, self.popover.isShown else { return }
+                self.popover.performClose(nil)
+            }
+        }
     }
 
     private func resizePanel(to size: NSSize) {
