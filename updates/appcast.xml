@@ -5,20 +5,20 @@
     <link>https://github.com/apricityjin/XcodeBuildMonitor/releases</link>
     <sparkle:bundleIdentifier>io.github.apricityjin.XcodeBuildMonitor</sparkle:bundleIdentifier>
     <item>
-      <title>XcodeBuildMonitor 0.4.0</title>
-      <link>https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.4.0</link>
-      <pubDate>Thu, 17 Dec 2026 12:51:08 +0000</pubDate>
-      <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <title>XcodeBuildMonitor 0.4.1</title>
+      <link>https://github.com/apricityjin/XcodeBuildMonitor/releases/tag/v0.4.1</link>
+      <pubDate>Fri, 18 Dec 2026 03:22:53 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <description><![CDATA[<p>Local diagnostics, feedback, improved history, and signed in-app updates.</p>]]></description>
-      <enclosure url="https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.0/XcodeBuildMonitor-0.4.0-macos-arm64.dmg" length="2268995" type="application/octet-stream"
-                 sparkle:edSignature="hbVAPpV2ms4QGoj5eDHw57cv8nOJL+9JxGXn/67InSAhik3sN8VJFwvNmi1BcA9NeYdcZdWmLOYh8VfmjaKvAA==" sparkle:installationType="application" />
+      <description><![CDATA[<p>Dismiss the menu bar panel on outside clicks and reopen on the Builds page.</p>]]></description>
+      <enclosure url="https://github.com/apricityjin/XcodeBuildMonitor/releases/download/v0.4.1/XcodeBuildMonitor-0.4.1-macos-arm64.dmg" length="2273047" type="application/octet-stream"
+                 sparkle:edSignature="YELHrmjft3nN+yriDZ7FTQ9h1ZJVRXpvHucKV3uwNm2AxeEkUYCGfDvIDJjrVSbuAqyTRM11TFGeEvxKXJtZDQ==" sparkle:installationType="application" />
     </item>
   </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 6YtVL/qpqInx77RARrEU+ldzZ8HqLWCBat1U7Ehng/RMzq8Y1II2VRrHnnapHW0sYZ4X/IJ/pjzukp2buL85Cg==
-length: 1328
+edSignature: jFT5h86IYTr1YgU80Ggiz9GBpw82pH1z2OzDEeHgIOdCAuTBD4zFy1nObaOR9ltHUwP7n8nvsyMztm7evaOOAw==
+length: 1330
 -->
