@@ -18,7 +18,7 @@
 
 ## CLI 与 MCP
 
-仓库另有只读工具 `xbm`。它能查询活动构建，也可作为 Agent 的本地 MCP 服务，不需要打开菜单栏 App。它不会启动或停止构建，也不会写入历史。参见 [CLI 与 MCP 配置](CLI/README.md#connect-an-mcp-client)和[从源码构建 CLI](CLI/README.md#build-and-test)。
+Agent 可以用 [`xbm build`](docs/development.md#让-agent-运行可追踪构建) 启动可追踪构建，让临时副本沿用同一项目分组，并查看真实的构建进度和失败原因。[`xbm status` 和 MCP 查询](CLI/README.md#connect-an-mcp-client)仍是只读的。
 
 ## 开发
 

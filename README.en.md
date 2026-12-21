@@ -18,7 +18,7 @@ Requires an **Apple silicon Mac** running **macOS 14 or later**. Download the DM
 
 ## CLI and MCP
 
-The repository also includes `xbm`, a separate, read-only CLI and local MCP server. It can query active builds without the menu bar app running. It does not start or stop builds or write to history. See the [CLI and MCP setup](CLI/README.md#connect-an-mcp-client) and [CLI source build instructions](CLI/README.md#build-and-test).
+Use [`xbm build`](CLI/README.md#track-a-build) to track an agent-launched build from start to finish. A stable project ID groups temporary checkouts with the original project. [`xbm status` and MCP queries](CLI/README.md#connect-an-mcp-client) remain read-only.
 
 ## Development
 

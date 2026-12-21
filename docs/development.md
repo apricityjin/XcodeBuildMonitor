@@ -4,7 +4,7 @@
 
 ## 运行
 
-需要 macOS 14+、含 Swift 6 的完整 Xcode（推荐 Xcode 16 或更新版本）。构建监控在本机运行，不需要额外依赖或修改 Agent 配置。
+需要 macOS 14+、含 Swift 6 的完整 Xcode（推荐 Xcode 16 或更新版本）。基础进程监控在本机运行，不需要额外依赖；需要可靠进度及失败详情的构建，请走下方的可追踪入口。
 
 打开 `XcodeBuildMonitor.xcodeproj`，选择 **XcodeBuildMonitor → My Mac**，按 ⌘R。也可以直接运行：
 
@@ -16,6 +16,22 @@ make run
 `make build` 产出本地签名的 `.build/Xcode/Build/Products/Release/XcodeBuildMonitor.app`。可以将它复制到「应用程序」。工具仅在菜单栏常驻，不显示 Dock 图标。生成好的工程已提交，只有修改工程结构时才需要用 XcodeGen 更新 `project.yml` 并执行 `xcodegen generate`。
 
 App 图标的矢量绘制源码在 `scripts/generate-app-icon.swift`。改图后从仓库根目录运行 `swift scripts/generate-app-icon.swift`，更新 AppIcon 资产；不影响菜单栏图标。
+
+## 让 Agent 运行可追踪构建
+
+无需发布到 npm。从源码检出中运行（需要 Node.js 20+ 和本机 Xcode）：
+
+```sh
+node /path/to/XcodeBuildMonitor/CLI/bin/xbm.mjs build \
+  --project-id my-ios-app --project-name "My iOS App" \
+  --variant "Simulator QA" -- \
+  -project MyApp.xcodeproj -scheme MyApp -destination "generic/platform=iOS Simulator" build
+```
+
+- 同一个项目在正式目录、Git 工作树或临时 QA 副本中都使用同一 `--project-id`。`--variant` 只区分构建用途，不会创建新项目。不同项目使用不同 ID。
+- 入口启动自己的 `xcodebuild` 并转发原始终端输出和退出结果。面板显示实时观测到的阶段、最近源文件和任务数；失败后可复制或导出已保存的诊断。对 `test` 建议为每次运行传入新的 `-resultBundlePath`，便于区分编译错误和测试失败。即使菜单栏未打开，完成记录也可在下次打开时读入。
+- XcodeBuildMCP 的现有构建按钮不会自动经过该入口。要可靠观测，Agent 用上述入口执行 build/test，MCP 仍可负责模拟器安装、启动和界面验证。没接入的构建仍按原有方式探测，不会写入虚构进度。
+- 既有记录保留原项目归属；有已追踪记录后，可切换到「其他构建」查看。不会按 scheme 或目录名猜测合并。会话只保存本机的有限进度及筛过的诊断，不保存原始 stdout/stderr。复制或导出前请检查是否有敏感路径或业务信息。
 
 ## 如何理解进度
 
@@ -34,7 +50,7 @@ App 不依赖管理员权限，不上传构建信息。它读取本机进程元�
 
 App 将监控期间观察到的完成记录保存到 `~/.xbm/`，不保存原始日志。普通构建可用系统报告的退出结果判定成败；失败详情只来自明确匹配的日志。拿不到可靠结果时显示「未知」。
 
-同一 Git 仓库的多个工作树，如果指向仓内同一路径的 Xcode 工程，会合并成一个历史项目；同名但无法确认归属的目录仍分开。历史页可删单条记录，左下角可清理当前项目或全部现有记录。清理不停止正在运行的构建，确认后新产生的记录不受影响。CLI 与 MCP 查询工具不写入历史。
+同一 Git 仓库的多个工作树，如果指向仓内同一路径的 Xcode 工程，会合并成一个历史项目；同名但无法确认归属的目录仍分开。历史页可删单条记录，左下角可清理当前项目或全部现有记录。清理不停止正在运行的构建，确认后新产生的记录不受影响。CLI 的 `status` 和 MCP 查询工具不写入历史；显式执行 `xbm build` 才会记录它启动的构建。
 
 ## 诊断日志
 

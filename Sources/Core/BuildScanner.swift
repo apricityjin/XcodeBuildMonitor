@@ -3,6 +3,7 @@ import Foundation
 struct BuildSnapshot: Identifiable, Sendable {
     let process: BuildProcess
     let activity: Activity?
+    var isTracked = false
     var id: ProcessIdentity { process.id }
 }
 
@@ -20,11 +21,13 @@ actor BuildScanner {
 
     #if !XBM_READ_ONLY
     private var history: BuildHistory?
+    private var trackedDirectory: URL?
     private let exitEvents: BuildExitEvents?
 
     init(historyDirectory: URL) {
         reportsSourceFiles = true
         history = BuildHistory(directory: historyDirectory)
+        trackedDirectory = historyDirectory
         exitEvents = BuildExitEvents()
     }
 
@@ -51,10 +54,19 @@ actor BuildScanner {
     private func sample(jobs: [BuildProcess], competing: [BuildProcess] = []) -> [BuildSnapshot] {
         let now = Date()
         #if !XBM_READ_ONLY
+        let tracked = trackedDirectory.map { TrackedBuildSession.scan(in: $0, now: now) } ?? []
+        var liveTracked: [ProcessIdentity: TrackedBuildSession] = [:]
+        let byPID = Dictionary(grouping: tracked, by: \.pid)
+        for job in jobs {
+            if let match = TrackedBuildSession.uniqueMatch(job, in: byPID[job.id.pid] ?? []),
+               match.result == nil {
+                liveTracked[job.id] = match
+            }
+        }
         let exits = exitEvents?.poll() ?? [:]
-        let active = history?.observe(jobs, cursors: cursors, now: now, exits: exits) ?? Set(jobs.map(\.id))
+        let active = history?.observe(jobs, cursors: cursors, now: now, exits: exits, tracked: tracked) ?? Set(jobs.map(\.id))
         exitEvents?.retain(active)
-        for job in jobs { exitEvents?.watch(job.id) }
+        for job in jobs where liveTracked[job.id] == nil { exitEvents?.watch(job.id) }
         #else
         let active = Set(jobs.map(\.id))
         #endif
@@ -64,7 +76,12 @@ actor BuildScanner {
             retired[cursor.log.id] = now.addingTimeInterval(10)
         }
         cursors = cursors.filter { active.contains($0.key) }
-        let unbound = jobs.filter { cursors[$0.id] == nil && Self.mayReadLog(for: $0, among: competing) }
+        #if !XBM_READ_ONLY
+        let observable = jobs.filter { liveTracked[$0.id] == nil }
+        #else
+        let observable = jobs
+        #endif
+        let unbound = observable.filter { cursors[$0.id] == nil && Self.mayReadLog(for: $0, among: competing) }
         let used = Set(cursors.values.map(\.log.id)).union(retired.keys)
         let writers = Set(unbound.map(\.parent))
         let logs = Dictionary(uniqueKeysWithValues: writers.map { ($0, BuildLog.openLogs(writer: $0)) })
@@ -76,6 +93,11 @@ actor BuildScanner {
             cursors[key] = LogCursor(log: log, reportsSourceFiles: reportsSourceFiles)
         }
         return jobs.map { job in
+            #if !XBM_READ_ONLY
+            if let tracked = liveTracked[job.id] {
+                return BuildSnapshot(process: job, activity: tracked.activity, isTracked: true)
+            }
+            #endif
             do { try cursors[job.id]?.poll() } catch { cursors[job.id] = nil }
             return BuildSnapshot(process: job, activity: cursors[job.id]?.activity)
         }

@@ -31,6 +31,7 @@
   "files": [
     "bin/xbm.mjs",
     "lib/mcp.mjs",
+    "lib/tracked-build.mjs",
     "lib/snapshot.mjs",
     "native/bin/xbm-snapshot",
     "README.md",

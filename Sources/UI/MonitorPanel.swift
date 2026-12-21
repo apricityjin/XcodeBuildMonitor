@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MonitorPanel: View {
     static let width: CGFloat = 386
@@ -159,7 +160,7 @@ private struct BuildRow: View {
 
     var body: some View {
         let job = build.process
-        let source = build.activity == nil ? "xcodebuild" : "MCP"
+        let source = build.isTracked ? "XBM" : build.activity == nil ? "xcodebuild" : "MCP"
         let folder = job.project.flatMap { $0.split(separator: "/").dropLast().last.map(String.init) }
         let detail = [folder == job.title ? nil : folder, job.configuration]
             .compactMap { $0 }.joined(separator: " · ")
@@ -205,7 +206,7 @@ private struct BuildRow: View {
                     .accessibilityLabel(l10n.text("build.elapsed", elapsed))
             }
             VStack(alignment: .leading, spacing: 4) {
-                if let activity = build.activity {
+                if let activity = build.activity, activity.stage != nil || activity.compileTasks > 0 {
                     if let file = activity.latestCompiledFile {
                         let label = l10n.text("build.latestCompiledFile", file)
                         Text(label).lineLimit(1).truncationMode(.middle).help(label)
@@ -222,7 +223,7 @@ private struct BuildRow: View {
                         }
                     }
                 } else {
-                    Text(l10n.text("build.noLog"))
+                    Text(l10n.text(build.isTracked ? "build.waitingForActivity" : "build.noLog"))
                 }
             }.font(.caption).foregroundStyle(.secondary)
         }
@@ -359,8 +360,12 @@ private struct HistoryPanel: View {
     let storageFailed: Bool
     @Binding var selectedKey: String?
     let delete: (Set<UUID>) -> Void
+    @State private var showLegacy = false
 
     var body: some View {
+        let tracked = records.filter { $0.projectKey.hasPrefix("tracked:") }
+        let legacy = records.filter { !$0.projectKey.hasPrefix("tracked:") }
+        let visibleRecords = (tracked.isEmpty || (showLegacy && !legacy.isEmpty)) ? legacy : tracked
         VStack(alignment: .leading, spacing: 10) {
             if storageFailed || records.isEmpty {
                 Label(l10n.text(storageFailed ? "history.storageFailed" : "history.empty"),
@@ -371,9 +376,17 @@ private struct HistoryPanel: View {
                     .padding(12)
                     .floatingCard()
             }
-            // Keep the selected project stable as new runs arrive. If its last
-            // run was deleted, fall back to the most recent remaining run.
-            let projects = HistoryProjects(records: records, groupKeys: projectGroups)
+            if !tracked.isEmpty && !legacy.isEmpty {
+                Picker(l10n.text("history.recordSource"), selection: $showLegacy) {
+                    Text(l10n.text("history.tracked")).tag(false)
+                    Text(l10n.text("history.legacy")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            // The old history is still accessible, but unverified directories
+            // do not compete with explicitly identified projects in the picker.
+            let projects = HistoryProjects(records: visibleRecords, groupKeys: projectGroups)
             if let selection = projects.selection(for: selectedKey), let current = selection.runs.first {
                 let choices = projects.representatives.sorted { $0.startedAt > $1.startedAt }
                 let byName = Dictionary(grouping: choices, by: \.projectName)
@@ -454,6 +467,10 @@ private struct HistoryRow: View {
                 } icon: {
                     Image(systemName: status.symbol).foregroundStyle(status.color)
                 }
+                if let variant = record.variant {
+                    Text(verbatim: variant).foregroundStyle(.secondary)
+                        .lineLimit(1).help(variant)
+                }
                 Spacer(minLength: 0)
                 Text(start).foregroundStyle(.secondary)
                     .help(l10n.text("history.started", start))
@@ -504,17 +521,61 @@ private struct HistoryRow: View {
                 if record.errors.isEmpty {
                     Text(l10n.text("history.noErrors")).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    DisclosureGroup(l10n.text("history.errors", Int64(record.errors.count))) {
-                        Text(verbatim: record.errors.joined(separator: "\n\n"))
-                            .font(.system(.caption, design: .monospaced))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                            .padding(.top, 4)
+                    HStack(alignment: .top, spacing: 6) {
+                        DisclosureGroup(l10n.text("history.errors", Int64(record.errors.count))) {
+                            Text(verbatim: record.errors.joined(separator: "\n\n"))
+                                .font(.system(.caption, design: .monospaced))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption.weight(.medium))
+                        Spacer(minLength: 0)
+                        Menu {
+                            Button(l10n.text("history.copyErrors"), systemImage: "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(diagnosticText, forType: .string)
+                            }
+                            Button(l10n.text("history.exportErrors"), systemImage: "square.and.arrow.up") {
+                                exportDiagnostics()
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").padding(4)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help(l10n.text("history.errorActions"))
+                        .accessibilityLabel(l10n.text("history.errorActions"))
                     }
-                    .font(.caption.weight(.medium))
                 }
             }
         }
     }
+
+    private var diagnosticText: String {
+        [record.projectName, record.startedAt.ISO8601Format(), record.errors.joined(separator: "\n\n")]
+            .joined(separator: "\n\n") + "\n"
+    }
+
+    private func exportDiagnostics() {
+        let text = diagnosticText
+        let save = NSSavePanel()
+        save.title = l10n.text("history.exportErrors")
+        save.allowedContentTypes = [.plainText]
+        save.nameFieldStringValue = "xbm-errors-\(record.id.uuidString.prefix(8)).txt"
+        save.begin { response in
+            guard response == .OK, let url = save.url else { return }
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = l10n.text("history.exportFailed")
+                alert.runModal()
+            }
+        }
+    }
+
 }

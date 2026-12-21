@@ -2,7 +2,7 @@
 
 xbm reads the current user's active macOS `xcodebuild` processes. It reports a
 recent stage only when it can uniquely match a live XcodeBuildMCP log. It never
-starts or stops a build, and it does not need the menu bar app to be open.
+starts or stops a build when used as a query, and it does not need the menu bar app to be open.
 
 ## Install
 
@@ -16,6 +16,28 @@ npm install --global @apricityjin/xbm
 xbm --version
 xbm status --json --workspace /absolute/path/to/your/checkout
 ```
+
+## Track a build
+
+Run the build through the source CLI (Node.js 20+ and Xcode required):
+
+```sh
+node /path/to/XcodeBuildMonitor/CLI/bin/xbm.mjs build \
+  --project-id my-ios-app --project-name "My iOS App" --variant "QA" -- \
+  -project MyApp.xcodeproj -scheme MyApp -destination "generic/platform=iOS Simulator" build
+```
+
+Reuse the same project ID for branches, worktrees and temporary QA copies.
+Use a different ID for unrelated projects; the optional variant is a label,
+not a separate project. The launcher forwards Xcode's output and exit status.
+The menu bar app reads the local session for observed activity and can export
+captured failure details. It does not upload diagnostics or store a raw
+transcript. For tests, pass a new `-resultBundlePath` per run to help recover
+structured failures. Review details for sensitive text before sharing.
+
+Unmodified XcodeBuildMCP build calls do not go through this launcher. Agents can
+use this command for build/test and keep their existing MCP tools for install,
+launch and simulator interaction. This change does not publish a new CLI package.
 
 ## Connect an MCP client
 

@@ -101,6 +101,103 @@ final class BuildHistoryTests: XCTestCase {
         XCTAssertEqual(history.snapshot.records.last?.duration, 3)
     }
 
+    private func tracked(_ id: UUID, pid: pid_t, project: String = "demo",
+                         startedAt: TimeInterval = 123, complete: Bool = true,
+                         mode: Int = 0o600, runnerPID: pid_t? = nil) throws -> URL {
+        let directory = folder.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let target = directory.appendingPathComponent(id.uuidString.lowercased() + ".json")
+        var fields: [String: Any] = [
+            "version": 1, "id": id.uuidString.lowercased(), "projectID": project,
+            "projectName": "Demo", "variant": "QA", "startedAt": startedAt, "pid": pid,
+            "stage": "compiling", "latestFile": "Example.swift", "compileTasks": 3,
+            "errors": ["error: original diagnosis"], "command": "xcodebuild build"
+        ]
+        if let runnerPID { fields["runnerPID"] = runnerPID }
+        if complete { fields["endedAt"] = startedAt + 2; fields["result"] = "failed" }
+        try JSONSerialization.data(withJSONObject: fields).write(to: target, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: target.path)
+        return target
+    }
+
+    func testTrackedSessionReplacesLegacyObservationAndKeepsStableIdentity() throws {
+        let a = try job(42, folder: "/tmp/copy-one")
+        let b = try job(43, folder: "/tmp/copy-two")
+        let id = UUID(), sameProject = UUID()
+        var history = BuildHistory(directory: folder)
+        _ = history.observe([a], cursors: [:], now: start)
+        _ = try tracked(id, pid: 42, complete: false)
+        let live = try XCTUnwrap(TrackedBuildSession.scan(in: folder, now: start).first)
+        XCTAssertTrue(live.matches(a.id))
+        XCTAssertFalse(live.matches(b.id))
+        XCTAssertEqual(live.activity.latestCompiledFile, "Example.swift")
+        XCTAssertEqual(live.activity.compileTasks, 3)
+        XCTAssertEqual(live.activity.stage, .compiling)
+        XCTAssertTrue(history.observe([a], cursors: [:], now: start, tracked: [live]).isEmpty)
+
+        let done = try tracked(id, pid: 42)
+        _ = try tracked(sameProject, pid: 43, startedAt: 123.3)
+        let now = start.addingTimeInterval(4)
+        _ = history.observe([], cursors: [:], now: now, tracked: TrackedBuildSession.scan(in: folder, now: now))
+        XCTAssertEqual(Set(history.snapshot.records.map(\.id)), [id, sameProject])
+        XCTAssertEqual(Set(history.snapshot.records.map(\.projectKey)), ["tracked:demo"])
+        XCTAssertEqual(history.snapshot.records.first?.variant, "QA")
+        XCTAssertEqual(history.snapshot.records.first?.errors, ["error: original diagnosis"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: done.path))
+        history.delete([id])
+        XCTAssertEqual(try BuildHistoryStore(directory: folder).update(adding: [], importing: [id]).map(\.id), [sameProject])
+    }
+
+    func testTrackedSessionRejectsUnsafeRecordAndDoesNotBindReusedPID() throws {
+        let id = UUID()
+        let good = try tracked(id, pid: 42)
+        let unsafePermissions = try tracked(UUID(), pid: 43, mode: 0o644)
+        let symlink = good.deletingLastPathComponent().appendingPathComponent(UUID().uuidString.lowercased() + ".json")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: good)
+        _ = try tracked(UUID(), pid: 44, project: "../invalid")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unsafePermissions.path))
+        let accepted = TrackedBuildSession.scan(in: folder, now: start)
+        XCTAssertEqual(accepted.map(\.id), [id])
+        let reused = ProcessIdentity(pid: 42, startSeconds: 131, startMicroseconds: 0, executable: "/usr/bin/xcodebuild")
+        XCTAssertFalse(try XCTUnwrap(accepted.first).matches(reused))
+    }
+
+    func testDuplicateTrackedCandidatesDoNotSuppressLegacyActivity() throws {
+        let a = try job(42, folder: "/tmp/legacy")
+        _ = try tracked(UUID(), pid: 42, complete: false)
+        _ = try tracked(UUID(), pid: 42, complete: false)
+        let sessions = TrackedBuildSession.scan(in: folder, now: start)
+        XCTAssertNil(TrackedBuildSession.uniqueMatch(a, in: sessions))
+        var history = BuildHistory(directory: folder)
+        XCTAssertEqual(history.observe([a], cursors: [:], now: start, tracked: sessions), [a.id])
+    }
+
+    func testAbandonedTrackedSessionIsReapedWithoutInventedOutcome() throws {
+        let id = UUID()
+        let url = try tracked(id, pid: .max, complete: false, runnerPID: .max - 1)
+        let oldWithoutOwner = try tracked(UUID(), pid: .max, complete: false)
+        let now = Date()
+        let sessions = TrackedBuildSession.scan(in: folder, now: now)
+        var history = BuildHistory(directory: folder)
+        _ = history.observe([], cursors: [:], now: now, tracked: sessions)
+        XCTAssertTrue(history.snapshot.records.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldWithoutOwner.path))
+    }
+
+    func testTrackedDeletionConsumesLeftoverInboxBeforeRemovingRow() throws {
+        let id = UUID()
+        let url = try tracked(id, pid: 42)
+        let record = try XCTUnwrap(TrackedBuildSession.scan(in: folder, now: Date()).first?.record)
+        let store = BuildHistoryStore(directory: folder)
+        // Crash simulation: the history write committed but inbox was not unlinked.
+        _ = try store.update(adding: [record])
+        XCTAssertTrue(try store.update(adding: [], deleting: [id]).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(try store.update(adding: [], importing: [id]).isEmpty)
+    }
+
     func testOnlyMatchingTerminalMarkersAndBoundedErrors() {
         var diagnostics = BuildDiagnostics()
         diagnostics.consume("error: invalid command\n** CLEAN SUCCEEDED **\n** BUILD SUCCEEDED ** extra")

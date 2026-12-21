@@ -106,7 +106,7 @@ struct BuildLog: Sendable {
     }
 }
 
-enum BuildStage: String, Sendable {
+enum BuildStage: String, Decodable, Sendable {
     case preparingDependencies = "preparing_dependencies"
     case preparing, compiling
     case processingResources = "processing_resources"
@@ -123,6 +123,14 @@ struct Activity: Equatable, Sendable {
     #if !XBM_READ_ONLY
     private(set) var compileTasks = 0
     private(set) var latestCompiledFile: String?
+
+    static func tracked(stage: BuildStage?, tasks: Int, latestFile: String?) -> Self {
+        var snapshot = Self()
+        snapshot.stage = stage
+        snapshot.compileTasks = tasks
+        snapshot.latestCompiledFile = latestFile
+        return snapshot
+    }
     #endif
 
     mutating func consume(_ text: String, reportsSourceFiles: Bool = false) {
