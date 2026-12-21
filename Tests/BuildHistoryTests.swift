@@ -33,6 +33,30 @@ final class BuildHistoryTests: XCTestCase {
         return cursor
     }
 
+    func testDestinationPrefersExplicitOrExactDeviceNameWithoutDisplayingIdentifiers() throws {
+        let id = "00008130-000625D10AFA001C"
+        XCTAssertEqual(BuildDestination("platform=iOS Simulator,name=iPhone 18 Pro,OS=27.1").label { _ in
+            XCTFail("Explicit name does not need lookup")
+            return nil
+        }, "iPhone 18 Pro")
+        XCTAssertEqual(BuildDestination("id=" + id).label { requested in
+            XCTAssertEqual(requested, id.lowercased())
+            return "Work phone"
+        }, "Work phone")
+        XCTAssertNil(BuildDestination("id=" + id).label { _ in nil })
+        XCTAssertEqual(BuildDestination("platform=iOS,id=" + id).label { _ in nil }, "iOS")
+        XCTAssertEqual(BuildDestination("generic/platform=iOS,name=Any iOS Device").label { _ in
+            XCTFail("Generic destinations do not resolve an actual device")
+            return nil
+        }, "iOS")
+        XCTAssertNil(BuildDestination("name=bad\nname").label { _ in nil })
+
+        let multi = try XCTUnwrap(BuildProcess(
+            id: ProcessIdentity(pid: 42, startSeconds: 123, startMicroseconds: 0, executable: "/usr/bin/xcodebuild"),
+            parent: 77, arguments: ["xcodebuild", "-destination", "name=First", "-destination", "name=Second", "test"]))
+        XCTAssertNil(multi.destinationLabel)
+    }
+
     func testPerProjectFinalTailTimingAndDeletionAfterRestart() throws {
         var history = BuildHistory(directory: folder)
         let a = try job(42, folder: "/work/first")

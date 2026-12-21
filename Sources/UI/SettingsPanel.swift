@@ -29,7 +29,7 @@ struct SettingsPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle("settings.version")
                 valueRow("settings.currentVersion", updates.currentVersion ?? l10n.text("settings.unknown"))
-                valueRow(latestVersionKey, updates.latestTag ?? l10n.text("settings.unknown"))
+                valueRow(latestVersionKey, latestVersionLabel)
                 valueRow("settings.lastCheck", updates.last.map { l10n.date($0.checkedAt) }
                     ?? l10n.text("settings.never"))
                 Divider()
@@ -91,6 +91,11 @@ struct SettingsPanel: View {
         LabeledContent(l10n.text(key)) {
             Text(value).multilineTextAlignment(.trailing)
         }
+    }
+
+    private var latestVersionLabel: String {
+        guard let tag = updates.latestTag else { return l10n.text("settings.unknown") }
+        return tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
     }
 
     private var latestVersionKey: String {

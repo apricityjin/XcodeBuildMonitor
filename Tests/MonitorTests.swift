@@ -74,6 +74,92 @@ final class MonitorTests: XCTestCase {
         XCTAssertFalse(delayed.startsWith(identity))
     }
 
+    func testRedirectMustBeFreshAndExclusiveToTheVerifiedBuild() {
+        let other = ProcessIdentity(pid: identity.pid + 1, startSeconds: identity.startSeconds,
+                                    startMicroseconds: 12, executable: identity.executable)
+        let logID = LogID(device: 1, inode: 1)
+        let fresh = BuildLog(id: logID, path: "/tmp/redirect.log",
+                             created: identity.start.addingTimeInterval(-0.1), isRedirected: true)
+        let old = BuildLog(id: logID, path: fresh.path,
+                           created: identity.start.addingTimeInterval(-6), isRedirected: true)
+        let append = BuildLog(id: logID, path: fresh.path, created: fresh.created)
+        XCTAssertTrue(BuildScanner.mayReadRedirected(fresh, for: identity, owners: [identity]))
+        XCTAssertFalse(BuildScanner.mayReadRedirected(fresh, for: identity, owners: [identity, other]))
+        XCTAssertFalse(BuildScanner.mayReadRedirected(fresh, for: identity, owners: [other]))
+        XCTAssertFalse(BuildScanner.mayReadRedirected(old, for: identity, owners: [identity]))
+        XCTAssertFalse(BuildScanner.mayReadRedirected(append, for: identity, owners: [identity]))
+    }
+
+    func testRedirectCannotReadAReplacedOrHardLinkedFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("build.log")
+        let alias = dir.appendingPathComponent("alias.log")
+        try Data("synthetic xcodebuild output".utf8).write(to: url)
+        var file = stat()
+        XCTAssertEqual(stat(url.path, &file), 0)
+        let log = BuildLog(id: LogID(device: file.st_dev, inode: file.st_ino), path: url.path,
+                           created: Date(), isRedirected: true)
+        XCTAssertNotNil(log.open())
+        XCTAssertEqual(link(url.path, alias.path), 0)
+        XCTAssertNil(log.open())
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: alias)
+        XCTAssertNil(log.open())
+    }
+
+    func testCompileCountersSeeEarlierAndSplitRecordsOnce() {
+        var counts = BuildTokenCounter(["\nCompileC ", "\nSwiftCompile "], lineStart: true)
+        for part in ["Comp", "ileC X\n SwiftCompile skipped\nSwift", "Compile Y\nCompileC ", "Z\n"] {
+            counts.consume(Data(part.utf8))
+        }
+        XCTAssertEqual(counts.counts, [2, 1])
+    }
+
+    func testPlanCountsDescriptionsNotEscapedArguments() {
+        var counts = BuildTokenCounter([#""commands":{"#, #""description":"CompileC "#])
+        let json = #"""
+        {"commands":{"a":{"description":"CompileC X","args":["\"description\":\"CompileC fake"]},"b":{"description":"Ld X"}}}
+        """#
+        for byte in json.utf8 { counts.consume(Data([byte])) }
+        XCTAssertEqual(counts.counts, [1, 1])
+    }
+
+    func testPlanUsesOnlyTheBuildsVerifiedDerivedDataAndKeepsSwiftSeparate() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sig = "0123456789abcdef0123456789abcdef"
+        let plan = dir.appendingPathComponent("Build/Intermediates.noindex/XCBuildData/\(sig).xcbuilddata")
+        try FileManager.default.createDirectory(at: plan, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(#"{"commands":{"a":{"description":"CompileC A"},"b":{"description":"CompileC B"}}}"#.utf8)
+            .write(to: plan.appendingPathComponent("manifest.json"))
+        let url = dir.appendingPathComponent("build.log")
+        try Data("""
+        Build description signature: \(sig)
+        Build description path: \(plan.path)
+        CompileC A.o A.m normal arm64 objective-c
+        SwiftCompile normal arm64 Compiling B.swift
+        \n
+        """.utf8).write(to: url)
+        var info = stat()
+        XCTAssertEqual(stat(url.path, &info), 0)
+        let log = BuildLog(id: LogID(device: info.st_dev, inode: info.st_ino), path: url.path, created: Date())
+        func progress(with derivedPath: String) throws -> Activity {
+            let job = try XCTUnwrap(BuildProcess(id: identity, parent: 42,
+                arguments: ["xcodebuild", "-derivedDataPath", derivedPath]))
+            var cursor = LogCursor(log: log, reportsSourceFiles: true)
+            cursor.attachPlanning(to: job)
+            try cursor.poll()
+            return cursor.activity
+        }
+        let valid = try progress(with: dir.path)
+        XCTAssertEqual(valid.clangObserved, 1)
+        XCTAssertEqual(valid.clangPlanned, 2)
+        XCTAssertEqual(valid.swiftObserved, 1)
+        XCTAssertNil(try progress(with: dir.appendingPathComponent("other").path).clangPlanned)
+    }
+
     func testRepeatedReadsAndPartialLines() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

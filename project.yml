@@ -13,8 +13,8 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     GENERATE_INFOPLIST_FILE: YES
-    CURRENT_PROJECT_VERSION: 5
-    MARKETING_VERSION: 0.4.2
+    CURRENT_PROJECT_VERSION: 6
+    MARKETING_VERSION: 0.4.3
 targets:
   XcodeBuildMonitor:
     type: application

@@ -160,9 +160,9 @@ private struct BuildRow: View {
 
     var body: some View {
         let job = build.process
-        let source = build.isTracked ? "XBM" : build.activity == nil ? "xcodebuild" : "MCP"
+        let source = build.isTracked ? "XBM" : build.activity == nil || build.readsRedirectedOutput ? "xcodebuild" : "MCP"
         let folder = job.project.flatMap { $0.split(separator: "/").dropLast().last.map(String.init) }
-        let detail = [folder == job.title ? nil : folder, job.configuration]
+        let detail = [job.destinationLabel, job.configuration, folder == job.title ? nil : folder]
             .compactMap { $0 }.joined(separator: " · ")
         let pid = String(job.id.pid)
         let stopLabel = l10n.text(stopping ? "build.stop.wait" : retry ? "build.stop.retry" : "build.stop.label",
@@ -179,7 +179,7 @@ private struct BuildRow: View {
                         Text("\(source) · PID \(pid)").fixedSize()
                     }.font(.caption).foregroundStyle(.secondary)
                 }
-                .help([job.project, job.configuration, job.matchFields["-destination"], job.matchFields["-derivedDataPath"]]
+                .help([job.project, job.configuration, job.destinationLabel, job.matchFields["-derivedDataPath"]]
                     .compactMap { $0 }.joined(separator: "\n"))
                 Spacer()
                 Button(role: .destructive, action: stop) {
@@ -215,13 +215,27 @@ private struct BuildRow: View {
                         if let target = activity.target, target != job.title {
                             Text(target).lineLimit(1).truncationMode(.middle)
                         }
-                        if activity.compileTasks > 0 {
+                        if activity.clangObserved == nil, activity.compileTasks > 0 {
                             Spacer(minLength: 0)
                             Text(l10n.text("build.compileTasks", Int64(activity.compileTasks)))
                                 .monospacedDigit()
                                 .help(l10n.text("build.compileTasksHelp"))
                         }
                     }
+                    HStack(spacing: 10) {
+                        if let clang = activity.clangObserved, let plan = activity.clangPlanned {
+                            Text(l10n.text("build.clangPlanCount", Int64(clang), Int64(plan)))
+                                .help(l10n.text("build.clangPlanHelp"))
+                        } else if let clang = activity.clangObserved, clang > 0 {
+                            Text(l10n.text("build.clangObserved", Int64(clang)))
+                        }
+                        if let swift = activity.swiftObserved, swift > 0 {
+                            Text(l10n.text("build.swiftObserved", Int64(swift)))
+                                .help(l10n.text("build.swiftObservedHelp"))
+                        }
+                    }
+                    .monospacedDigit()
+                    .lineLimit(1)
                 } else {
                     Text(l10n.text(build.isTracked ? "build.waitingForActivity" : "build.noLog"))
                 }

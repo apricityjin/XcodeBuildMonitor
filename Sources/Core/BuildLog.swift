@@ -10,6 +10,7 @@ struct BuildLog: Sendable {
     let id: LogID
     let path: String
     let created: Date
+    var isRedirected = false
 
     func startsWith(_ job: ProcessIdentity) -> Bool {
         // MCP allocates the name immediately before spawn, then creates the file on first output.
@@ -66,12 +67,47 @@ struct BuildLog: Sendable {
         return Array(logs.values)
     }
 
+    #if !XBM_READ_ONLY
+    /// Shells and agents can redirect xcodebuild directly. The child's own
+    /// writable stdout/stderr vnodes are the source; do not scan log folders.
+    static func redirected(for job: ProcessIdentity) -> [BuildLog] {
+        guard ProcessTable.isLive(job) else { return [] }
+        var files: [LogID: BuildLog] = [:]
+        for descriptor in [STDOUT_FILENO, STDERR_FILENO] {
+            var vnode = vnode_fdinfowithpath()
+            let bytes = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(job.pid, descriptor, PROC_PIDFDVNODEPATHINFO, &vnode, bytes) == bytes,
+                  vnode.pfi.fi_openflags & UInt32(FWRITE) != 0 else { continue }
+            let info = vnode.pvip.vip_vi.vi_stat
+            guard info.vst_mode & UInt16(S_IFMT) == UInt16(S_IFREG),
+                  info.vst_uid == geteuid(), info.vst_nlink == 1 else { continue }
+            let path = withUnsafeBytes(of: &vnode.pvip.vip_path) {
+                String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+            }
+            guard path.hasPrefix("/") else { continue }
+            let id = LogID(device: Int32(bitPattern: info.vst_dev), inode: info.vst_ino)
+            let created = Date(timeIntervalSince1970: Double(info.vst_birthtime) + Double(info.vst_birthtimensec) / 1e9)
+            // Keep possible competing writers even if they opened the file in
+            // append mode; they can invalidate another job's claimed log.
+            files[id] = BuildLog(id: id, path: path, created: created,
+                                 isRedirected: vnode.pfi.fi_openflags & UInt32(O_APPEND) == 0)
+        }
+        return ProcessTable.isLive(job) ? Array(files.values) : []
+    }
+
+    func startsRedirected(with job: ProcessIdentity) -> Bool {
+        // The parent opens the redirection just before launching the child.
+        // Reject old/reused files rather than interpreting another run's text.
+        isRedirected && (-5.0...1.0).contains(created.timeIntervalSince(job.start))
+    }
+    #endif
+
     func open() -> FileHandle? {
         let fd = Darwin.open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
         guard fd >= 0 else { return nil }
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
-              info.st_dev == id.device, info.st_ino == id.inode else {
+              info.st_dev == id.device, info.st_ino == id.inode, (!isRedirected || info.st_nlink == 1) else {
             Darwin.close(fd)
             return nil
         }
@@ -79,14 +115,21 @@ struct BuildLog: Sendable {
     }
 
     func matches(_ job: BuildProcess) -> Bool {
-        guard startsWith(job.id), let file = open(), let data = try? file.read(upToCount: 32 * 1024) else { return false }
+        #if !XBM_READ_ONLY
+        guard isRedirected ? startsRedirected(with: job.id) : startsWith(job.id) else { return false }
+        #else
+        guard startsWith(job.id) else { return false }
+        #endif
+        guard let file = open(), let data = try? file.read(upToCount: 32 * 1024),
+              data.contains(10) else { return false }
         return Self.matches(commandHeader: String(decoding: data.prefix(while: { $0 != 0 }), as: UTF8.self), job: job)
     }
 
     static func matches(commandHeader: String, job: BuildProcess) -> Bool {
         guard !job.matchFields.isEmpty, let marker = commandHeader.range(of: "Command line invocation:\n")
         else { return false }
-        let invocation = commandHeader[marker.upperBound...].prefix { $0 != "\n" }
+        guard let end = commandHeader[marker.upperBound...].firstIndex(of: "\n") else { return false }
+        let invocation = commandHeader[marker.upperBound..<end]
         // Tokenize Xcode's quoted/escaped names as data. Do not execute a shell command.
         var args: [String] = []
         var part = ""
@@ -123,6 +166,9 @@ struct Activity: Equatable, Sendable {
     #if !XBM_READ_ONLY
     private(set) var compileTasks = 0
     private(set) var latestCompiledFile: String?
+    var clangObserved: Int?
+    var clangPlanned: Int?
+    var swiftObserved: Int?
 
     static func tracked(stage: BuildStage?, tasks: Int, latestFile: String?) -> Self {
         var snapshot = Self()
@@ -244,6 +290,131 @@ private enum CompileHeadline {
         return words
     }
 }
+
+// Count fixed tokens with bounded memory and retain exactly enough overlap to
+// recognize a token split between reads. The input is never executed or copied.
+struct BuildTokenCounter: Sendable {
+    private let tokens: [Data]
+    private var carry: [Data]
+    private(set) var counts: [Int]
+    private(set) var offset: UInt64 = 0
+
+    init(_ tokens: [String], lineStart: Bool = false) {
+        self.tokens = tokens.map { Data($0.utf8) }
+        carry = tokens.map { _ in lineStart ? Data([10]) : Data() }
+        counts = Array(repeating: 0, count: tokens.count)
+    }
+
+    mutating func consume(_ bytes: Data) {
+        for i in tokens.indices {
+            var data = carry[i]
+            let retained = data.count
+            data.append(bytes)
+            let token = tokens[i]
+            var from = data.startIndex
+            while let match = data.range(of: token, in: from..<data.endIndex) {
+                if match.upperBound > retained { counts[i] += 1 }
+                from = match.upperBound
+            }
+            carry[i] = Data(data.suffix(token.count - 1))
+        }
+        offset += UInt64(bytes.count)
+    }
+
+    mutating func read(_ file: FileHandle, size: UInt64, budget: Int) throws {
+        try file.seek(toOffset: offset)
+        var remaining = min(UInt64(budget), size - offset)
+        while remaining > 0,
+              let bytes = try file.read(upToCount: Int(min(remaining, 512 * 1024))), !bytes.isEmpty {
+            consume(bytes)
+            remaining -= UInt64(bytes.count)
+        }
+    }
+}
+
+private struct CompilePlan: Sendable {
+    let path: String
+    private var counter = BuildTokenCounter([#""commands":{"#, #""description":"CompileC "#])
+    private var stamp: Stamp?
+    var done = false
+    var total: Int?
+
+    private struct Stamp: Equatable, Sendable {
+        let device: dev_t
+        let inode: ino_t
+        let size: Int
+        let modified: Int
+        let nanos: Int
+    }
+
+    static func find(in head: String, job: BuildProcess) -> Self? {
+        let pathKey = "Build description path: "
+        let signatureKey = "Build description signature: "
+        let lines = head.split(separator: "\n")
+        let signatures = lines.filter { $0.hasPrefix(signatureKey) }
+        let paths = lines.filter { $0.hasPrefix(pathKey) }
+        guard signatures.count == 1, paths.count == 1, let signatureLine = signatures.first,
+              let pathLine = paths.first else { return nil }
+        let signature = String(signatureLine.dropFirst(signatureKey.count))
+        let value = String(pathLine.dropFirst(pathKey.count))
+        guard signature.range(of: #"^[a-f0-9]{32}$"#, options: .regularExpression) != nil,
+              value.hasPrefix("/"), value.utf8.count <= 4096 else { return nil }
+        let folder = URL(fileURLWithPath: value, isDirectory: true).resolvingSymlinksInPath()
+        let xcData = folder.deletingLastPathComponent()
+        let intermediates = xcData.deletingLastPathComponent()
+        let build = intermediates.deletingLastPathComponent()
+        let derived = build.deletingLastPathComponent()
+        guard folder.lastPathComponent == signature + ".xcbuilddata",
+              xcData.lastPathComponent == "XCBuildData", intermediates.lastPathComponent == "Intermediates.noindex",
+              build.lastPathComponent == "Build" else { return nil }
+        if let custom = job.matchFields["-derivedDataPath"] {
+            let customURL: URL
+            if custom.hasPrefix("/") {
+                customURL = URL(fileURLWithPath: custom, isDirectory: true)
+            } else if let cwd = job.workingDirectory {
+                customURL = URL(fileURLWithPath: cwd, isDirectory: true).appendingPathComponent(custom)
+            } else { return nil }
+            guard customURL.standardizedFileURL.resolvingSymlinksInPath().path == derived.path else { return nil }
+        } else {
+            let defaultRoot = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Developer/Xcode/DerivedData")
+                .resolvingSymlinksInPath().path
+            guard derived.deletingLastPathComponent().path == defaultRoot else { return nil }
+        }
+        return Self(path: folder.appendingPathComponent("manifest.json").path)
+    }
+
+    mutating func poll() throws {
+        guard !done else { return }
+        let fd = Darwin.open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard fd >= 0 else { return }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1,
+              (1...384 * 1024 * 1024).contains(Int(info.st_size)) else {
+            done = true
+            return
+        }
+        let current = Stamp(device: info.st_dev, inode: info.st_ino, size: Int(info.st_size),
+                            modified: info.st_mtimespec.tv_sec, nanos: info.st_mtimespec.tv_nsec)
+        guard stamp == nil || stamp == current, counter.offset <= UInt64(current.size) else {
+            done = true
+            return
+        }
+        stamp = current
+        try counter.read(file, size: UInt64(current.size), budget: 24 * 1024 * 1024)
+        guard counter.offset == UInt64(current.size) else { return }
+        done = true
+        // A complete compact manifest must end with the commands object and
+        // the outer document. Unsupported formats fail closed.
+        try file.seek(toOffset: UInt64(max(0, current.size - 16)))
+        let tail = String(decoding: try file.read(upToCount: 16) ?? Data(), as: UTF8.self)
+        guard tail.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("}}"),
+              counter.counts[0] == 1, counter.counts[1] > 0 else { return }
+        total = counter.counts[1]
+    }
+}
 #endif
 
 struct LogCursor: Sendable {
@@ -253,6 +424,33 @@ struct LogCursor: Sendable {
     private(set) var activity = Activity()
     #if !XBM_READ_ONLY
     private(set) var diagnostics = BuildDiagnostics()
+    private var job: BuildProcess?
+    private var plan: CompilePlan?
+    private var headChecked = false
+    private var tally = BuildTokenCounter(["\nCompileC ", "\nSwiftCompile ", "\nCompileSwift "], lineStart: true)
+
+    mutating func attachPlanning(to job: BuildProcess) { self.job = job }
+
+    private mutating func pollPlan(_ file: FileHandle, size: UInt64) {
+        guard let job, size >= tally.offset else { return }
+        if !headChecked {
+            do {
+                try file.seek(toOffset: 0)
+                let head = String(decoding: try file.read(upToCount: Int(min(size, 256 * 1024))) ?? Data(), as: UTF8.self)
+                plan = CompilePlan.find(in: head, job: job)
+                headChecked = plan != nil || size >= 256 * 1024
+            } catch { return }
+        }
+        do {
+            try plan?.poll()
+            try tally.read(file, size: size, budget: 24 * 1024 * 1024)
+            guard tally.offset == size else { return }
+            activity.clangObserved = tally.counts[0]
+            activity.swiftObserved = tally.counts[1] + tally.counts[2]
+            activity.clangPlanned = plan?.total.flatMap { $0 >= tally.counts[0] ? $0 : nil }
+        } catch { /* Ordinary phase and latest-file reading still works. */ }
+    }
+
     #endif
 
     init(log: BuildLog, reportsSourceFiles: Bool = false) {
@@ -264,6 +462,9 @@ struct LogCursor: Sendable {
     mutating func poll(final: Bool = false) throws {
         guard let file = log.open() else { throw POSIXError(.ENOENT) }
         let size = try file.seekToEnd()
+        #if !XBM_READ_ONLY
+        if reportsSourceFiles { pollPlan(file, size: size) }
+        #endif
         if size < offset { throw POSIXError(.ESTALE) }
         guard size > offset else { return }
         let start = max(offset, size - min(size, 1_048_576))

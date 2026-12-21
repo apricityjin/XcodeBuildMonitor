@@ -4,6 +4,7 @@ struct BuildSnapshot: Identifiable, Sendable {
     let process: BuildProcess
     let activity: Activity?
     var isTracked = false
+    var readsRedirectedOutput = false
     var id: ProcessIdentity { process.id }
 }
 
@@ -63,6 +64,20 @@ actor BuildScanner {
                 liveTracked[job.id] = match
             }
         }
+        let output = Dictionary(uniqueKeysWithValues: competing.map { ($0.id, BuildLog.redirected(for: $0.id)) })
+        var owners: [LogID: Set<ProcessIdentity>] = [:]
+        for (job, files) in output {
+            for file in files { owners[file.id, default: []].insert(job) }
+        }
+        // Drop a direct cursor before history finalization if another build
+        // has taken the same output inode, even when the first job just exited.
+        for (job, cursor) in cursors where cursor.log.isRedirected {
+            let writers = owners[cursor.log.id, default: []]
+            if !writers.subtracting([job]).isEmpty ||
+                (output[job] != nil && output[job]?.contains(where: { $0.id == cursor.log.id && $0.isRedirected }) != true) {
+                cursors[job] = nil
+            }
+        }
         let exits = exitEvents?.poll() ?? [:]
         let active = history?.observe(jobs, cursors: cursors, now: now, exits: exits, tracked: tracked) ?? Set(jobs.map(\.id))
         exitEvents?.retain(active)
@@ -81,16 +96,35 @@ actor BuildScanner {
         #else
         let observable = jobs
         #endif
-        let unbound = observable.filter { cursors[$0.id] == nil && Self.mayReadLog(for: $0, among: competing) }
+        let unbound = observable.filter { cursors[$0.id] == nil }
         let used = Set(cursors.values.map(\.log.id)).union(retired.keys)
-        let writers = Set(unbound.map(\.parent))
+        let mcpJobs = unbound.filter { Self.mayReadLog(for: $0, among: competing) }
+        let writers = Set(mcpJobs.map(\.parent))
         let logs = Dictionary(uniqueKeysWithValues: writers.map { ($0, BuildLog.openLogs(writer: $0)) })
         var matches: [ProcessIdentity: [BuildLog]] = [:]
         for job in unbound {
+            #if !XBM_READ_ONLY
+            let direct = output[job.id, default: []].filter {
+                Self.mayReadRedirected($0, for: job.id, owners: owners[$0.id, default: []]) &&
+                    !used.contains($0.id) && $0.matches(job)
+            }
+            if !direct.isEmpty {
+                matches[job.id] = direct
+                continue
+            }
+            #endif
+            guard Self.mayReadLog(for: job, among: competing) else { continue }
             matches[job.id] = logs[job.parent, default: []].filter { !used.contains($0.id) && $0.matches(job) }
         }
+        #if !XBM_READ_ONLY
+        let jobsByID = Dictionary(uniqueKeysWithValues: unbound.map { ($0.id, $0) })
+        #endif
         for (key, log) in Self.uniqueMatches(matches) {
-            cursors[key] = LogCursor(log: log, reportsSourceFiles: reportsSourceFiles)
+            var cursor = LogCursor(log: log, reportsSourceFiles: reportsSourceFiles)
+            #if !XBM_READ_ONLY
+            if reportsSourceFiles, let job = jobsByID[key] { cursor.attachPlanning(to: job) }
+            #endif
+            cursors[key] = cursor
         }
         return jobs.map { job in
             #if !XBM_READ_ONLY
@@ -99,9 +133,17 @@ actor BuildScanner {
             }
             #endif
             do { try cursors[job.id]?.poll() } catch { cursors[job.id] = nil }
-            return BuildSnapshot(process: job, activity: cursors[job.id]?.activity)
+            return BuildSnapshot(process: job, activity: cursors[job.id]?.activity,
+                                 readsRedirectedOutput: cursors[job.id]?.log.isRedirected == true)
         }
     }
+
+    #if !XBM_READ_ONLY
+    static func mayReadRedirected(_ log: BuildLog, for job: ProcessIdentity,
+                                  owners: Set<ProcessIdentity>) -> Bool {
+        owners == [job] && log.startsRedirected(with: job)
+    }
+    #endif
 
     static func mayReadLog(for job: BuildProcess, among possiblePeers: [BuildProcess]) -> Bool {
         !possiblePeers.contains {

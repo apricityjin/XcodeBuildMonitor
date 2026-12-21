@@ -153,13 +153,13 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(updates.last?.checkedAt, clock.time)
         XCTAssertEqual(updates.updateTag, "v1.1.0")
 
-        let reloaded = Updates(defaults: defaults, currentVersion: "1.1.0", now: { clock.time }, fetch: {
+        let reloaded = Updates(defaults: defaults, currentVersion: "1.0", now: { clock.time }, fetch: {
             await fetcher.fetch()
         })
         XCTAssertFalse(reloaded.automaticallyChecks)
         XCTAssertEqual(reloaded.latestTag, "v1.1.0")
-        XCTAssertEqual(reloaded.relation, .current)
-        XCTAssertNil(reloaded.updateTag)
+        XCTAssertEqual(reloaded.relation, .newerRelease)
+        XCTAssertEqual(reloaded.updateTag, "v1.1.0")
         reloaded.setAutomatic(true)
         XCTAssertNil(reloaded.checkAutomaticallyIfDue())
         clock.time.addTimeInterval(24 * 60 * 60)
@@ -167,6 +167,48 @@ final class UpdatesTests: XCTestCase {
         await automatic.value
         let total = await fetcher.count
         XCTAssertEqual(total, 2)
+    }
+
+    @MainActor
+    func testUpgradeRefreshesBeforeTTLInsteadOfShowingAnOlderPublicRelease() async throws {
+        let suite = "XcodeBuildMonitor.test.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clock = FakeClock()
+        let old = Updates(defaults: defaults, currentVersion: "0.4.1", now: { clock.time },
+                          fetch: { .release(tag: "v0.4.1") })
+        let first = try XCTUnwrap(old.checkNow())
+        await first.value
+        clock.time.addTimeInterval(60)
+
+        let upgraded = Updates(defaults: defaults, currentVersion: "0.4.2", now: { clock.time },
+                               fetch: { .release(tag: "v0.4.2") })
+        XCTAssertNil(upgraded.latestTag)
+        XCTAssertNil(upgraded.relation)
+        let refresh = try XCTUnwrap(upgraded.checkAutomaticallyIfDue())
+        await refresh.value
+        XCTAssertEqual(upgraded.latestTag, "v0.4.2")
+        XCTAssertEqual(upgraded.relation, .current)
+        XCTAssertNil(upgraded.checkAutomaticallyIfDue())
+    }
+
+    @MainActor
+    func testLegacyStaleCacheDoesNotRefreshIfAutoCheckIsOff() async throws {
+        let suite = "XcodeBuildMonitor.test.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clock = FakeClock()
+        let legacy = Updates.Record(checkedAt: clock.time, result: .release(tag: "v0.4.1"))
+        defaults.set(try JSONEncoder().encode(legacy), forKey: "lastGitHubReleaseCheck")
+        defaults.set(false, forKey: "automaticallyChecksForUpdates")
+        let upgraded = Updates(defaults: defaults, currentVersion: "0.4.2", now: { clock.time },
+                               fetch: { .release(tag: "v0.4.2") })
+        XCTAssertNil(upgraded.last)
+        XCTAssertNil(upgraded.checkAutomaticallyIfDue())
+        let refresh = try XCTUnwrap(upgraded.checkNow())
+        await refresh.value
+        XCTAssertEqual(upgraded.relation, .current)
+        XCTAssertFalse(upgraded.automaticallyChecks)
     }
 
     @MainActor
@@ -201,7 +243,7 @@ final class UpdatesTests: XCTestCase {
         await first.value
         XCTAssertNil(updates.relation)
         XCTAssertNil(updates.updateTag)
-        XCTAssertEqual(updates.last, .init(checkedAt: clock.time, result: .failed(.noPublicRelease)))
+        XCTAssertEqual(updates.last, .init(checkedAt: clock.time, result: .failed(.noPublicRelease), checkedFromVersion: "1.0"))
         XCTAssertNil(updates.checkAutomaticallyIfDue())
     }
 

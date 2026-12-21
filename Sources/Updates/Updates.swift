@@ -16,6 +16,7 @@ final class Updates {
         let checkedAt: Date
         let result: ReleaseCheck
         var previousSuccessfulTag: String? = nil
+        var checkedFromVersion: String? = nil
     }
 
     private static let automaticKey = "automaticallyChecksForUpdates"
@@ -69,9 +70,25 @@ final class Updates {
         self.fetch = fetch
         defaults.register(defaults: [Self.automaticKey: true])
         automaticallyChecks = defaults.bool(forKey: Self.automaticKey)
-        if let data = defaults.data(forKey: Self.recordKey) {
-            last = try? JSONDecoder().decode(Record.self, from: data)
+        if let data = defaults.data(forKey: Self.recordKey),
+           let cached = try? JSONDecoder().decode(Record.self, from: data),
+           Self.canReuse(cached, installedVersion: currentVersion) {
+            last = cached
         }
+    }
+
+    private static func canReuse(_ cached: Record, installedVersion: String?) -> Bool {
+        guard let installedVersion else { return true }
+        if let checkedFromVersion = cached.checkedFromVersion {
+            // Sparkle relaunches with the new bundle but leaves user defaults intact.
+            return checkedFromVersion == installedVersion
+        }
+        // Older records do not say which bundle performed the check. Preserve
+        // a usable cached release, but recheck if it predates this installation.
+        let tag = if case .release(let tag) = cached.result { tag } else { cached.previousSuccessfulTag }
+        guard let tag, let available = ReleaseVersion(tag),
+              let installed = ReleaseVersion(installedVersion) else { return false }
+        return available >= installed
     }
 
     func scheduleAutomaticChecks() {
@@ -122,7 +139,7 @@ final class Updates {
             guard !Task.isCancelled else { return }
             let result = await load()
             guard !Task.isCancelled, let self else { return }
-            var record = Record(checkedAt: now(), result: result)
+            var record = Record(checkedAt: now(), result: result, checkedFromVersion: currentVersion)
             if case .failed = result { record.previousSuccessfulTag = latestTag }
             last = record
             if let data = try? JSONEncoder().encode(record) {

@@ -27,6 +27,11 @@ struct BuildProcess: Identifiable, Sendable {
     #if !XBM_READ_ONLY
     let historyCommand: String?
     let workingDirectory: String?
+    private let destination: BuildDestination?
+
+    var destinationLabel: String? {
+        destination?.label { DeviceNameInventory.shared.name(for: $0) }
+    }
     #endif
 
     var title: String {
@@ -52,6 +57,10 @@ struct BuildProcess: Identifiable, Sendable {
         #if !XBM_READ_ONLY
         historyCommand = HistoryPrivacy.command(arguments)
         self.workingDirectory = workingDirectory
+        let destinations = arguments.indices.compactMap { index in
+            arguments[index] == "-destination" && index + 1 < arguments.count ? arguments[index + 1] : nil
+        }
+        destination = destinations.count == 1 ? BuildDestination(destinations[0]) : nil
         #endif
         scheme = value("-scheme") ?? value("-target")
         project = value("-workspace") ?? value("-project")
@@ -72,6 +81,122 @@ struct BuildProcess: Identifiable, Sendable {
         })
     }
 }
+
+#if !XBM_READ_ONLY
+struct BuildDestination: Sendable {
+    private let isGeneric: Bool
+    private let name: String?
+    private let platform: String?
+    private let id: String?
+
+    init(_ raw: String) {
+        isGeneric = raw.hasPrefix("generic/")
+        let options = isGeneric ? raw.dropFirst("generic/".count) : raw[...]
+        var fields: [String: String] = [:]
+        var duplicates: Set<String> = []
+        for token in options.split(separator: ",") {
+            let pair = token.split(separator: "=", maxSplits: 1)
+            guard pair.count == 2 else { continue }
+            let key = pair[0].trimmingCharacters(in: .whitespaces)
+            let value = pair[1].trimmingCharacters(in: .whitespaces)
+            if fields.updateValue(value, forKey: key) != nil { duplicates.insert(key) }
+        }
+        for key in duplicates { fields.removeValue(forKey: key) }
+        name = Self.safeLabel(fields["name"])
+        platform = Self.safeLabel(fields["platform"])
+        id = Self.normalizedIdentifier(fields["id"])
+    }
+
+    func label(resolve: (String) -> String?) -> String? {
+        if isGeneric { return platform }
+        return name ?? id.flatMap(resolve).flatMap(Self.safeLabel) ?? platform
+    }
+
+    static func safeLabel(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value.utf8.count <= 128, HistoryPrivacy.safe(value) else { return nil }
+        return value
+    }
+
+    static func normalizedIdentifier(_ value: String?) -> String? {
+        guard let value, (8...80).contains(value.utf8.count),
+              value.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
+                  (97...122).contains($0) || $0 == 45 }) else { return nil }
+        return value.lowercased()
+    }
+}
+
+/// Xcode reports both real devices and simulators here, including user-assigned
+/// names. Refresh in the background, never on the one-second sampling/UI path.
+private final class DeviceNameInventory: @unchecked Sendable {
+    static let shared = DeviceNameInventory()
+    private let lock = NSLock()
+    private var names: [String: String] = [:]
+    private var lastRefresh: TimeInterval = -.infinity
+    private var refreshing = false
+
+    func name(for id: String) -> String? {
+        lock.lock()
+        let now = ProcessInfo.processInfo.systemUptime
+        let shouldRefresh = !refreshing && now - lastRefresh >= 30
+        if shouldRefresh { refreshing = true }
+        let name = names[id]
+        lock.unlock()
+
+        if shouldRefresh {
+            DispatchQueue.global(qos: .utility).async { [self] in
+                let result = Self.readNames()
+                lock.lock()
+                if let result { names = result }
+                lastRefresh = ProcessInfo.processInfo.systemUptime
+                refreshing = false
+                lock.unlock()
+            }
+        }
+        return name
+    }
+
+    private struct Device: Decodable {
+        let identifier: String
+        let name: String?
+    }
+
+    private static func readNames() -> [String: String]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.arguments = ["xcdevice", "list", "--timeout", "2"]
+        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory()]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8, execute: timeout)
+        defer { timeout.cancel() }
+
+        // Bound captured output and never print, persist, or upload inventory.
+        let limit = 2 * 1024 * 1024
+        var data = Data()
+        while data.count <= limit {
+            guard let chunk = try? output.fileHandleForReading.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
+        if data.count > limit {
+            try? output.fileHandleForReading.close()
+            if process.isRunning { process.terminate() }
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, data.count <= limit,
+              let devices = try? JSONDecoder().decode([Device].self, from: data) else { return nil }
+        var entries: [String: Set<String>] = [:]
+        for device in devices {
+            guard let id = BuildDestination.normalizedIdentifier(device.identifier),
+                  let name = BuildDestination.safeLabel(device.name) else { continue }
+            entries[id, default: []].insert(name)
+        }
+        return entries.compactMapValues { $0.count == 1 ? $0.first : nil }
+    }
+}
+#endif
 
 enum ProcessTable {
     static func activeBuilds() throws -> [BuildProcess] {
